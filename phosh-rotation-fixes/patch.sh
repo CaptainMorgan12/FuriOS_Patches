@@ -193,21 +193,21 @@ look() {
   elif [ "$kind" = file ]; then
     [ "$(sum "$HERE/$src")" = "$new" ] || die "$src is damaged or was changed, download it again."
     cp "$HERE/$src" "$n"
-    if [ "$cur" = "$new" ]; then
-      st=patched
+    if [ "$cur" = "$new" ]; then st=patched
+    elif [ -n "$ours" ]; then st=older
+    elif [ "$cur" = "$orig" ]; then st=original
+    elif [ "$cur" = absent ]; then st=missing
+    else
+      case " $OLDER " in *" $cur "*) st=older ;; *) st=other orig=$cur ;; esac
+    fi
+    case $st in patched|older)
       if [ -n "$ours" ]; then orig=$ours
       elif [ "$orig" != absent ]; then
         orig=unknown
         hook my_original "$o"
         if [ -f "$o" ]; then orig=$(sum "$o"); fi
-      fi
-    elif [ -n "$ours" ]; then st=older orig=$ours
-    elif [ "$cur" = "$orig" ]; then st=original
-    elif [ "$cur" = absent ]; then st=missing
-    else
-      st=other
-      case " $OLDER " in *" $cur "*) st=older ;; *) orig=$cur ;; esac
-    fi
+      fi ;;
+    esac
   elif edit "$ROOT$path" "$o" "$src" - 2>/dev/null; then
     st=patched new=$cur orig=$(sum "$o")
   elif [ "$cur" = absent ] && [ "$orig" != absent ]; then
@@ -273,7 +273,7 @@ show() {
       original) if [ "$orig" = absent ]; then a='new file'; else a='original'; fi ;;
       similar) a='another version, the patch applies' ;;
       other) if [ "$kind" = file ]; then a='another version'; else a='another version, the patch does NOT apply'; fi ;;
-      older) a="patched, revision ${had:-unknown}" ;;
+      older) a="patched, ${had:+revision }${had:-an earlier revision}" ;;
       missing) a='NOT FOUND' ;;
       patched) a='patched' ;;
     esac
@@ -285,7 +285,13 @@ show() {
 
 present() { [ -n "$(version "$PACKAGE")" ] || die "the package $PACKAGE is not installed.${NEEDS:+ $NEEDS}"; }
 
+need_originals() { # stops if a file is patched and nobody knows the original
+  a=$(awk '$2 == "unknown" { print $5 }' "$W/list")
+  [ -z "$a" ] || die "the original of $a is not on this phone any more. Nothing was changed. Get it back with: sudo apt install --reinstall $PACKAGE=$VERSION"
+}
+
 judge() { # stops if the patch does not fit
+  need_originals
   [ "$missing" = 0 ] || die "a file of $PACKAGE is missing, see above."
   if [ "$other" != 0 ]; then
     grep -q '^other .* text ' "$W/list" && die "the patch does not fit this version. Nothing was changed."
@@ -323,20 +329,20 @@ forget() { # compiled copies of a Python file
 }
 
 record() { # saves the originals and writes down the checksums, before anything is changed
+  need_originals
   mkdir -p "$STATE/original"
   while read -r st orig new mode path kind src; do
-    if [ "$1" = patched ] && [ "$st" != patched ]; then continue; fi
-    case $orig in
-      absent) ;;
-      unknown) die "the original of $path is not on this phone any more. Get it back with: sudo apt install --reinstall $PACKAGE=$VERSION" ;;
-      *)
-        b=$(saved "$path" "$orig")
-        if [ "$(sum "$b")" != "$orig" ]; then
-          if [ "$st" = patched ]; then f=$W/orig$path; else f=$ROOT$path; fi
-          cp -p "$f" "$b"
-          [ "$(sum "$b")" = "$orig" ] || die "could not save $path. Nothing was changed."
-        fi ;;
-    esac
+    if [ "$1" = patched ]; then
+      case $st in patched|older) new=$(sum "$ROOT$path") ;; *) continue ;; esac
+    fi
+    if [ "$orig" != absent ]; then
+      b=$(saved "$path" "$orig")
+      if [ "$(sum "$b")" != "$orig" ]; then
+        if [ -f "$W/orig$path" ]; then f=$W/orig$path; else f=$ROOT$path; fi
+        cp -p "$f" "$b"
+        [ "$(sum "$b")" = "$orig" ] || die "could not save $path. Nothing was changed."
+      fi
+    fi
     echo "$orig $new $path" >> "$W/manifest"
   done < "$W/list"
   sync
@@ -384,7 +390,7 @@ do_check() {
   hook my_check
   if all_done; then echo "Already patched."; return; fi
   judge
-  if [ $older != 0 ]; then echo "OK, revision $REVISION can be installed over revision $had."
+  if [ $older != 0 ]; then echo "OK, revision $REVISION can be installed over ${had:+revision }${had:-an earlier one}."
   else echo "OK, the patch can be installed."; fi
 }
 
@@ -436,7 +442,7 @@ do_undo() {
   hook my_check_undo
   scan
   if [ ! -f "$STATE/manifest" ]; then
-    if [ $patched = 0 ] && [ ! -s "$W/old" ]; then echo "Not installed, nothing to undo."; return; fi
+    if [ $((patched + older)) = 0 ] && [ ! -s "$W/old" ]; then echo "Not installed, nothing to undo."; return; fi
     record patched
   fi
   # First decide for every file, in reverse order, then act
@@ -480,7 +486,7 @@ do_status() {
   scan
   show
   if [ $older != 0 ] || [ -s "$W/dropped" ]; then
-    a="revision ${had:-unknown} is installed, this folder has $REVISION: 'install' replaces it, no undo needed"
+    a="${had:+revision }${had:-an earlier revision} is installed, this folder has $REVISION: 'install' replaces it, no undo needed"
   elif [ $patched = $total ]; then
     if [ -s "$W/old" ]; then a="installed, partly under old names: 'install' cleans that up"
     elif [ ! -f "$STATE/manifest" ]; then a="installed, but not by this script: 'install' takes it over, 'undo' removes it"

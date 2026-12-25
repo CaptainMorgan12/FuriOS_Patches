@@ -1,0 +1,457 @@
+output: Keep the last frame after a rotation until the clients are ready
+
+After a rotation layer surfaces and views have the size of the old
+orientation until their clients draw again. Drawing right away left a part of
+the output black. The transform is applied when drawing, so the last frame
+stays valid as long as nothing is drawn: keep it until the visible layer
+surfaces and views have committed the new size, for 1000 ms at most. Outputs
+with a fullscreen view are not held.
+
+diff --git a/src/layer-surface.c b/src/layer-surface.c
+index 6585ddc..e23f3e6 100644
+--- a/src/layer-surface.c
++++ b/src/layer-surface.c
+@@ -150,6 +150,10 @@ handle_surface_commit (struct wl_listener *listener, void *data)
+     /* The cached blur is redrawn when its source commits, so this is what
+      * makes it follow a wallpaper change */
+     phoc_renderer_blur_source_changed (renderer, output, self, layer_changed);
++
++    /* Might be what the output waits for, even if there's no damage */
++    if (self->hold.waiting)
++      wlr_output_schedule_frame (wlr_output);
+   }
+ }
+ 
+diff --git a/src/layer-surface.h b/src/layer-surface.h
+index 72e9d64..abd7c20 100644
+--- a/src/layer-surface.h
++++ b/src/layer-surface.h
+@@ -35,6 +35,12 @@ struct _PhocLayerSurface {
+   struct wl_list     subsurfaces; // phoc_layer_subsurface::link
+ 
+   struct wlr_box     geo;
++  /* Used while the output holds its last frame after a rotation */
++  struct {
++    gboolean waiting;       // The output waits for us to resize
++    gboolean late;          // Didn't resize in time
++    int      width, height; // Size before the rotation
++  } hold;
+   enum zwlr_layer_shell_v1_layer layer;
+   float              alpha;
+   guint              blur_radius;
+diff --git a/src/output.c b/src/output.c
+index ccb9bbc..c4b92ff 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -34,6 +34,7 @@
+ #include "server.h"
+ #include "input-method-relay.h"
+ #include "utils.h"
++#include "xdg-surface.h"
+ #include "xwayland-surface.h"
+ 
+ enum {
+@@ -50,6 +51,9 @@ enum {
+ };
+ static guint signals[N_SIGNALS] = { 0 };
+ 
++/* How long to wait for clients after a rotation. Only used up if one of them hangs. */
++#define HOLD_TIMEOUT_MS 1000
++
+ typedef struct _PhocOutputPrivate {
+   PhocRenderer            *renderer;
+   PhocOutputShield        *shield;
+@@ -73,6 +77,9 @@ typedef struct _PhocOutputPrivate {
+   PhocOutputScaleFilter  scale_filter;
+   gboolean               gamma_lut_changed;
+ 
++  guint                  hold_id;
++  gboolean               hold_frame_done;
++
+   GQueue                *layer_surfaces[ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY + 1];
+ } PhocOutputPrivate;
+ 
+@@ -502,6 +509,232 @@ get_frame_damage (PhocOutput *self, pixman_region32_t *frame_damage)
+ }
+ 
+ 
++/* Whether the client has drawn the layer surface for the last size it was sent */
++static gboolean
++layer_surface_is_resized (PhocLayerSurface *layer_surface)
++{
++  struct wlr_layer_surface_v1 *wlr_layer_surface = layer_surface->layer_surface;
++  struct wlr_surface *surface = wlr_layer_surface->surface;
++
++  if (!wl_list_empty (&wlr_layer_surface->configure_list) ||
++      wlr_layer_surface->pending.configure_serial != wlr_layer_surface->current.configure_serial)
++    return FALSE;
++
++  /* The first commit after the ack can still have the old buffer. The new one isn't
++   * necessarily of the requested size, e.g. if the content needs more room. */
++  return surface->current.width != layer_surface->hold.width ||
++         surface->current.height != layer_surface->hold.height ||
++         (surface->current.width == layer_surface->geo.width &&
++          surface->current.height == layer_surface->geo.height);
++}
++
++
++static gboolean
++layer_surface_is_awaited (PhocLayerSurface *layer_surface)
++{
++  return layer_surface->hold.waiting &&
++         layer_surface->layer_surface->surface->mapped &&
++         !layer_surface_is_resized (layer_surface);
++}
++
++
++static gboolean
++view_is_resized (PhocView *view)
++{
++  /* X11 windows don't tell */
++  return !PHOC_IS_XDG_SURFACE (view) || !phoc_xdg_surface_is_resize_pending (PHOC_XDG_SURFACE (view));
++}
++
++
++static gboolean
++view_is_awaited (PhocOutput *self, PhocView *view)
++{
++  return view->hold.waiting && phoc_view_is_mapped (view) && !view_is_resized (view) &&
++         phoc_view_get_output (view) == self;
++}
++
++
++/* Stop holding the last frame. Doesn't draw a new one yet. */
++static void
++phoc_output_release_frame (PhocOutput *self, gboolean timeout)
++{
++  PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
++  PhocLayerSurface *layer_surface;
++
++  if (!priv->hold_id)
++    return;
++
++  g_clear_handle_id (&priv->hold_id, g_source_remove);
++
++  wl_list_for_each (layer_surface, &self->layer_surfaces, link) {
++    if (timeout && layer_surface_is_awaited (layer_surface)) {
++      g_message ("Layer surface '%s' didn't adjust to the rotated output in time",
++                 phoc_layer_surface_get_namespace (layer_surface));
++      layer_surface->hold.late = TRUE;
++    }
++    layer_surface->hold.waiting = FALSE;
++  }
++
++  for (GList *l = phoc_desktop_get_views (self->desktop)->head; l; l = l->next) {
++    PhocView *view = PHOC_VIEW (l->data);
++
++    if (phoc_view_get_output (view) != self)
++      continue;
++
++    if (timeout && view_is_awaited (self, view)) {
++      g_message ("View '%s' didn't adjust to the rotated output in time", phoc_view_get_app_id (view));
++      view->hold.late = TRUE;
++    }
++    view->hold.waiting = FALSE;
++  }
++}
++
++
++static gboolean
++on_hold_timeout (gpointer data)
++{
++  PhocOutput *self = PHOC_OUTPUT (data);
++
++  phoc_output_release_frame (self, TRUE);
++  wlr_output_schedule_frame (self->wlr_output);
++
++  return G_SOURCE_REMOVE;
++}
++
++
++/* Clients that hung during a rotation but recovered. To be used before sending new sizes. */
++static void
++phoc_output_update_late (PhocOutput *self)
++{
++  PhocLayerSurface *layer_surface;
++
++  wl_list_for_each (layer_surface, &self->layer_surfaces, link)
++    layer_surface->hold.late = layer_surface->hold.late && !layer_surface_is_resized (layer_surface);
++
++  for (GList *l = phoc_desktop_get_views (self->desktop)->head; l; l = l->next) {
++    PhocView *view = PHOC_VIEW (l->data);
++
++    view->hold.late = view->hold.late && !view_is_resized (view);
++  }
++}
++
++
++/*
++ * After a rotation layer surfaces (wallpaper, panels) and views have the size of the old
++ * orientation until their clients draw again. Showing them right away would leave a part of
++ * the output black. So keep the last frame until everything visible is ready.
++ *
++ * There's no need to copy that frame: The transform is applied when drawing, so what the
++ * output shows stays valid as long as we don't draw.
++ */
++static void
++phoc_output_hold_frame (PhocOutput *self)
++{
++  PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
++  PhocLayerSurface *layer_surface;
++  gboolean hold = FALSE;
++  gboolean shell_revealed = phoc_output_has_shell_revealed (self);
++
++  /* Animations need the frame clock. A fullscreen view hides everything we'd wait for
++   * and might rotate its content on its own. */
++  if (!self->wlr_output->enabled || priv->frame_callbacks ||
++      (phoc_output_has_fullscreen_view (self) && !shell_revealed))
++    return;
++
++  wl_list_for_each (layer_surface, &self->layer_surfaces, link) {
++    struct wlr_surface *surface = layer_surface->layer_surface->surface;
++
++    if (!surface->mapped || layer_surface->hold.late ||
++        wl_list_empty (&layer_surface->layer_surface->configure_list))
++      continue;
++
++    if (!layer_surface->hold.waiting) {
++      layer_surface->hold.waiting = TRUE;
++      layer_surface->hold.width = surface->current.width;
++      layer_surface->hold.height = surface->current.height;
++    }
++    hold = TRUE;
++  }
++
++  /* Views aren't visible below e.g. the overview or the lock screen */
++  if (!shell_revealed && !phoc_output_has_layer (self, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY)) {
++    for (GList *l = phoc_desktop_get_views (self->desktop)->head; l; l = l->next) {
++      PhocView *view = PHOC_VIEW (l->data);
++
++      if (!phoc_desktop_view_is_visible (self->desktop, view) || phoc_view_get_output (view) != self)
++        continue;
++
++      view->hold.waiting = !view->hold.late && !view_is_resized (view);
++      hold |= view->hold.waiting;
++    }
++  }
++
++  /* Another rotation while waiting doesn't get extra time */
++  if (!hold || priv->hold_id)
++    return;
++
++  priv->hold_frame_done = FALSE;
++  priv->hold_id = g_timeout_add (HOLD_TIMEOUT_MS, on_hold_timeout, self);
++}
++
++
++static gboolean
++phoc_output_is_frame_held (PhocOutput *self)
++{
++  PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
++  PhocLayerSurface *layer_surface;
++
++  if (!priv->hold_id)
++    return FALSE;
++
++  if (!priv->frame_callbacks &&
++      (!phoc_output_has_fullscreen_view (self) || phoc_output_has_shell_revealed (self))) {
++    wl_list_for_each (layer_surface, &self->layer_surfaces, link) {
++      if (layer_surface_is_awaited (layer_surface))
++        return TRUE;
++    }
++
++    for (GList *l = phoc_desktop_get_views (self->desktop)->head; l; l = l->next) {
++      if (view_is_awaited (self, PHOC_VIEW (l->data)))
++        return TRUE;
++    }
++  }
++
++  phoc_output_release_frame (self, FALSE);
++  return FALSE;
++}
++
++
++/* Clients need frame callbacks to draw. Everything visible gets one to draw the new size, then
++ * only what we're still waiting for as there's no vblank to throttle the others. */
++static void
++phoc_output_send_held_frame_done (PhocOutput *self, struct timespec *now)
++{
++  PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
++  PhocLayerSurface *layer_surface;
++
++  if (!priv->hold_frame_done) {
++    phoc_output_for_each_surface (self, surface_send_frame_done_iterator, now, true);
++    priv->hold_frame_done = TRUE;
++    return;
++  }
++
++  wl_list_for_each (layer_surface, &self->layer_surfaces, link) {
++    if (layer_surface_is_awaited (layer_surface)) {
++      phoc_output_layer_surface_for_each_surface (self, layer_surface,
++                                                  surface_send_frame_done_iterator, now);
++    }
++  }
++
++  for (GList *l = phoc_desktop_get_views (self->desktop)->head; l; l = l->next) {
++    if (view_is_awaited (self, PHOC_VIEW (l->data))) {
++      phoc_output_view_for_each_surface (self, PHOC_VIEW (l->data),
++                                         surface_send_frame_done_iterator, now);
++    }
++  }
++}
++
++
+ PHOC_TRACE_NO_INLINE static void
+ phoc_output_draw (PhocOutput *self)
+ {
+@@ -645,11 +878,17 @@ phoc_output_handle_frame (struct wl_listener *listener, void *data)
+       wlr_output_schedule_frame (self->wlr_output);
+   }
+ 
++  clock_gettime (CLOCK_MONOTONIC, &now);
++
++  if (G_UNLIKELY (phoc_output_is_frame_held (self))) {
++    phoc_output_send_held_frame_done (self, &now);
++    return;
++  }
++
+   /* Repaint the output */
+   phoc_output_draw (self);
+ 
+   /* Send frame done events to all visible surfaces */
+-  clock_gettime (CLOCK_MONOTONIC, &now);
+   phoc_output_for_each_surface (self, surface_send_frame_done_iterator, &now, true);
+ 
+   /* Want frame clock ticking as long as we have frame callbacks */
+@@ -691,7 +930,11 @@ phoc_output_handle_commit (struct wl_listener *listener, void *data)
+   if (event->state->committed & (WLR_OUTPUT_STATE_MODE |
+                                  WLR_OUTPUT_STATE_SCALE |
+                                  WLR_OUTPUT_STATE_TRANSFORM)) {
++    phoc_output_update_late (self);
+     phoc_layer_shell_arrange (self);
++
++    if (event->state->committed & WLR_OUTPUT_STATE_TRANSFORM)
++      phoc_output_hold_frame (self);
+   }
+ 
+   if (event->state->committed & (WLR_OUTPUT_STATE_ENABLED |
+@@ -709,6 +952,10 @@ phoc_output_handle_commit (struct wl_listener *listener, void *data)
+     wlr_output_schedule_frame (self->wlr_output);
+   }
+ 
++  /* Nobody draws for a disabled output */
++  if (event->state->committed & WLR_OUTPUT_STATE_ENABLED)
++    phoc_output_release_frame (self, FALSE);
++
+   if (event->state->committed & WLR_OUTPUT_STATE_ENABLED && self->wlr_output->enabled) {
+     priv->gamma_lut_changed = TRUE;
+     wlr_output_schedule_frame (self->wlr_output);
+@@ -1029,6 +1276,8 @@ phoc_output_finalize (GObject *object)
+   if (priv->renderer)
+     phoc_renderer_forget_output (priv->renderer, self);
+ 
++  g_clear_handle_id (&priv->hold_id, g_source_remove);
++
+   self->wlr_output->data = NULL;
+   self->wlr_output = NULL;
+ 
+diff --git a/src/view.h b/src/view.h
+index c57eb73..c4c0668 100644
+--- a/src/view.h
++++ b/src/view.h
+@@ -71,6 +71,12 @@ struct _PhocView {
+   } pending_move_resize;
+   bool pending_centering;
+ 
++  /* Used while the output holds its last frame after a rotation */
++  struct {
++    gboolean waiting; // The output waits for us to resize
++    gboolean late;    // Didn't resize in time
++  } hold;
++
+   PhocView       *parent;
+   struct wl_list  stack;
+   struct wl_list  parent_link;
+diff --git a/src/xdg-surface.c b/src/xdg-surface.c
+index 2b15866..905e12a 100644
+--- a/src/xdg-surface.c
++++ b/src/xdg-surface.c
+@@ -63,6 +63,7 @@ typedef struct _PhocXdgSurface {
+   struct wl_listener surface_commit;
+ 
+   uint32_t pending_move_resize_configure_serial;
++  uint32_t resize_configure_serial;
+ 
+   PhocXdgToplevelDecoration *decoration;
+ } PhocXdgSurface;
+@@ -124,7 +125,8 @@ apply_size_constraints (struct wlr_xdg_surface *wlr_xdg_surface,
+ static void
+ resize (PhocView *view, uint32_t width, uint32_t height)
+ {
+-  struct wlr_xdg_surface *wlr_xdg_surface = PHOC_XDG_SURFACE (view)->xdg_surface;
++  PhocXdgSurface *self = PHOC_XDG_SURFACE (view);
++  struct wlr_xdg_surface *wlr_xdg_surface = self->xdg_surface;
+ 
+   if (wlr_xdg_surface->role != WLR_XDG_SURFACE_ROLE_TOPLEVEL)
+     return;
+@@ -136,7 +138,8 @@ resize (PhocView *view, uint32_t width, uint32_t height)
+       wlr_xdg_surface->toplevel->scheduled.height == constrained_height)
+     return;
+ 
+-  wlr_xdg_toplevel_set_size (wlr_xdg_surface->toplevel, constrained_width, constrained_height);
++  self->resize_configure_serial =
++    wlr_xdg_toplevel_set_size (wlr_xdg_surface->toplevel, constrained_width, constrained_height);
+ 
+   view_send_frame_done_if_not_visible (view);
+ }
+@@ -176,6 +179,7 @@ move_resize (PhocView *view, double x, double y, uint32_t width, uint32_t height
+   } else {
+     self->pending_move_resize_configure_serial =
+       wlr_xdg_toplevel_set_size (wlr_xdg_surface->toplevel, constrained_width, constrained_height);
++    self->resize_configure_serial = self->pending_move_resize_configure_serial;
+   }
+ 
+   view_send_frame_done_if_not_visible (view);
+@@ -356,6 +360,30 @@ handle_surface_commit (struct wl_listener *listener, void *data)
+                          view->box.y + (self->saved_geometry.y - geometry.y) * scale);
+   }
+   self->saved_geometry = geometry;
++
++  /* Might be what the output waits for, even if there's no damage */
++  if (view->hold.waiting) {
++    PhocOutput *output = phoc_view_get_output (view);
++
++    if (output)
++      wlr_output_schedule_frame (output->wlr_output);
++  }
++}
++
++
++/**
++ * phoc_xdg_surface_is_resize_pending:
++ * @self: The xdg surface
++ *
++ * Returns: %TRUE if the client didn't yet commit a frame for the last size it was sent.
++ * It's free to use another size than the requested one.
++ */
++gboolean
++phoc_xdg_surface_is_resize_pending (PhocXdgSurface *self)
++{
++  g_assert (PHOC_IS_XDG_SURFACE (self));
++
++  return self->resize_configure_serial > self->xdg_surface->current.configure_serial;
+ }
+ 
+ 
+diff --git a/src/xdg-surface.h b/src/xdg-surface.h
+index ad380a2..70b919d 100644
+--- a/src/xdg-surface.h
++++ b/src/xdg-surface.h
+@@ -25,6 +25,7 @@ struct wlr_surface *phoc_xdg_surface_get_wlr_surface_at (PhocXdgSurface *self,
+                                                          double           sy,
+                                                          double          *sub_x,
+                                                          double          *sub_y);
++gboolean            phoc_xdg_surface_is_resize_pending (PhocXdgSurface *self);
+ 
+ void                phoc_handle_xdg_shell_surface (struct wl_listener *listener, void *data);
+ 

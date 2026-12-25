@@ -70,6 +70,7 @@ Confirmed on: FuriPhone FLX1s, FuriOS 14 forky, 2026-12-24
 - Android covers the whole screen. Touch the top or bottom edge to get the phone's bars.
 - Text is about 15 % larger than before. Change it in Android's settings: `andromeda app launch com.android.settings`, "Display size and text".
 - The phone's rotation decides. Android's own rotation switch has no effect, and apps cannot turn the screen by themselves. Apps that only work upright get bars at the sides.
+- App switcher: only the Android app in front is redrawn when the phone turns. Cards of other Android apps keep their last picture and can lie on their side until you open the app.
 - Upside down in landscape means that FuriOS changed phoc: `sudo andromeda shell -- setprop persist.andromeda.invert_buffer_transform false`, then Android off and on.
 - Updates do not remove the files, so this library would hide a newer one. Switch Android off before an update, run `sh patch.sh status` after it.
 - The test phone also had a changed `images.py` (display size settings). This library does not read them; not tested with the original file.

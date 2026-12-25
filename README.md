@@ -9,14 +9,14 @@ Nine fixes for the FuriPhone FLX1s with FuriOS: Android that turns with the phon
 | [android-rotation](android-rotation/) | 1.0 | Android turns with the phone, full screen and sharp | Andromeda on FLX1s, not Waydroid: own library, property and HIDL names | Android off before, on after |
 | [andromeda-composer-watchdog](andromeda-composer-watchdog/) | 1.0 | FuriOS kills Android's composer at every start | Andromeda, not Waydroid: the service exists only there | restart of the phone |
 | [android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) | 1.0 | shell crash while typing the password after a start | Andromeda, not Waydroid: own autostart service | nothing, works from the next start |
-| [phoc-rotation-fixes](phoc-rotation-fixes/) | 1.0 | app switcher pictures in landscape, flashing panels | FuriLabs' phoc on FLX1s | restart of the phone, or of the shell |
+| [phoc-rotation-fixes](phoc-rotation-fixes/) | 1.1 | app switcher pictures in landscape, flashing panels, black areas while the screen turns | FuriLabs' phoc on FLX1s | restart of the phone, or of the shell |
 | [phosh-rotation-fixes](phosh-rotation-fixes/) | 1.0 | rotation lock, stuck direction, half-turned cards | FuriLabs' phosh on FLX1s | restart of the phone, or of the shell |
 | [ofono2mm-signal-icon](ofono2mm-signal-icon/) | 1.0 | no signal and no "4G" after a start | FuriLabs' ofono2mm | restart of the phone |
 | [ofono2mm-band-71](ofono2mm-band-71/) | 1.0 | LTE band 71 | FuriLabs' ofono2mm, modem with band 71 | restart of the phone, then `enable` |
 | [signal-strength-scale](signal-strength-scale/) | 1.0 | too few signal bars for LTE | MediaTek radio configuration of the FLX1s | restart of the phone |
 | [wifi-dhcp-broadcast](wifi-dhcp-broadcast/) | 1.0 | WiFi gets no address | WiFi driver of the FLX1s | restart of the phone |
 
-All nine are confirmed on the test phone (2026-12-24). ofono2mm-signal-icon has seen only one restart so far.
+All nine are confirmed on the test phone (2026-12-24, phoc-rotation-fixes 1.1 on 2026-12-25). ofono2mm-signal-icon has seen only one restart so far.
 
 ## Install
 
