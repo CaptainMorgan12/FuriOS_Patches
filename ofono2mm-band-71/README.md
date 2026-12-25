@@ -62,11 +62,12 @@ Puts the saved original back. Restart the phone as after the installation. A ban
 | Original `/usr/lib/ofono2mm/ofono2mm/types.py` | sha256 `96634b86c270c7b2…` |
 | Source | [FuriLabs/ofono2mm@82d43ea](https://github.com/FuriLabs/ofono2mm/commit/82d43ea178977ee2bf90baa202720413d39a691e) |
 
-Confirmed on: FuriPhone FLX1s, FuriOS 14 forky, 2026-12-24 (band listed, switched on, kept)
+**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: after a restart the band is listed, then switched on with the call that `enable` uses. Still on after two more starts of the phone (2026-12-25).  
+**On a PC:** `enable` with a stand-in for the modem service. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
 ## Notes
 
-- Settings does not list band 71, its own list ends at band 66. `enable` uses the same D-Bus call as Settings (`SetCurrentBands`), keeps all other bands, and survives a restart. Changing any band in Settings switches 71 off again.
+- Settings does not list band 71, its own list ends at band 66. `enable` uses the same D-Bus call as Settings (`SetCurrentBands`) and keeps all other bands; ofono2mm saves the choice for the next start. Changing any band in Settings switches 71 off again.
 - Mobile data can hang after a change of the bands. Switch it off and on once.
 - It only helps where your network uses the band. The phone it was tested on stayed on band 66.
 - Another version of the file: the script tries the diff and installs it only if every line fits, with a warning.

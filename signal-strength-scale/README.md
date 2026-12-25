@@ -60,7 +60,8 @@ Puts the saved original back. Same restart as after the installation.
 | Source | [FuriLabs/adaptation-furiphone-radon@193c5f8](https://github.com/FuriLabs/adaptation-furiphone-radon/commit/193c5f8a46f8232c4f6a25293b6a87916fb4a670) |
 | Also used | ofono 1.29+git8-12 (45d1d49), ofono-binder-plugin 1.1.28-2 (d89ff56) |
 
-Confirmed on: FuriPhone FLX1s, FuriOS 14 forky, 2026-12-24
+**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: one restart, values as above.  
+**On a PC:** only the syntax of the file. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
 ## Notes
 

@@ -16,7 +16,6 @@ Nine fixes for the FuriPhone FLX1s with FuriOS: Android that turns with the phon
 | [signal-strength-scale](signal-strength-scale/) | 1.0 | too few signal bars for LTE | MediaTek radio configuration of the FLX1s | restart of the phone |
 | [wifi-dhcp-broadcast](wifi-dhcp-broadcast/) | 1.0 | WiFi gets no address | WiFi driver of the FLX1s | restart of the phone |
 
-All nine are confirmed on the test phone (2026-12-24, phoc-rotation-fixes 1.1 on 2026-12-25). ofono2mm-signal-icon has seen only one restart so far.
 
 ## Install
 
@@ -44,6 +43,21 @@ Keep the folder together: `patch.sh` looks for its files (`patches/`, `prebuilt/
 - android-rotation: install andromeda-composer-watchdog too, otherwise FuriOS kills this composer as well. It is best with phoc-rotation-fixes (pictures in landscape) and phosh-rotation-fixes (cards correct themselves).
 - android-rotation is made for a phoc older than 0.50. FuriOS' phoc is 0.44 inside, although the package says 0.58. If an update changes that, Android is upside down in landscape: set `persist.andromeda.invert_buffer_transform` to false, see its README.
 - The two ofono2mm patches work alone or together, in any order. All others are independent.
+
+## Tested with
+
+| Component | Version | Physical FLX1s | On a PC |
+|---|---|---|---|
+| FuriOS | forky, VERSION 14.0, kernel 4.19.325-furiphone-radon | yes | packages and files only, emulated |
+| phoc | 0.58.0-1+furios1 (998aaee) | yes | our program emulated, and the same source built for the PC |
+| phosh | 0.58.0-1+furios0 (bf5f21f) | yes | our program emulated |
+| phosh | 0.59, unpatched | no | native, together with our phoc |
+| Composer | Android image 20-20250417 | yes | our library emulated, stand-in for Android |
+| Andromeda | 2.0.3 (92a235f) | yes | files only, Android not running |
+| ofono2mm | 1.9.1 (82d43ea) | yes | native, stand-in for oFono |
+| `patch.sh` | all nine patches | **no** | emulated FuriOS |
+
+Emulated: FuriOS' arm64 packages and programs run by qemu on a PC, without FuriOS' kernel, start, screen, GPU and modem. Native: run directly on the PC. On the phone the same files, some under another name, were put in place by hand; the `patch.sh` scripts have not run on a phone yet.
 
 ## Undo and updates
 

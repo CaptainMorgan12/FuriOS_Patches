@@ -2,6 +2,7 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-25 | all READMEs | | what was tested on a phone and what on a PC |
 | 2026-12-25 | phoc-rotation-fixes | 1.1 | no black areas while the screen turns |
 | 2026-12-25 | all scripts | | no empty folder left in `/var/lib/furios-patches` when an original file is missing |
 | 2026-12-24 | android-rotation | 1.0 | first release |

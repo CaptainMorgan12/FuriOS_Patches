@@ -58,7 +58,8 @@ If all is well: `sudo systemctl stop phoc-undo.timer`, otherwise the patch is un
 | Source | [FuriLabs/phoc@998aaee](https://github.com/FuriLabs/phoc/commit/998aaeeb5db3eb74f040beb1523202780e8eb150) (phoc 0.44 inside, although the package says 0.58) |
 | wlroots | [FuriLabs/wlroots@9cdb7a0](https://github.com/FuriLabs/wlroots/commit/9cdb7a0) (0.17.4) |
 
-Confirmed on: FuriPhone FLX1s, FuriOS 14 forky, 2026-12-25
+**On the phone:** FLX1s, FuriOS 14 forky, revision 1.0 on 2026-12-24, 1.1 on 2026-12-25: home screen, Linux apps, Android, app switcher, quick settings, lock screen.  
+**On a PC:** `prebuilt/phoc` under emulation, drawing in software; the black shares with the same source built for the PC and phosh 0.59. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
 ## Notes
 

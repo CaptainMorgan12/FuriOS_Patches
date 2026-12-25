@@ -47,7 +47,8 @@ Removes the two files. Takes effect with the next start of the phone.
 | Service | `andromeda-session.service` from andromeda 2.0.3 |
 | Keyboard | phosh-osk-stevia 0.57.0-2 (D-Bus `sm.puri.OSK0`) |
 
-Confirmed on: FuriPhone FLX1s, FuriOS 14 forky, 2026-12-24
+**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: two starts of the phone with the keyboard unfolded, no crash.  
+**On a PC:** 11 cases with stand-ins for shell and keyboard. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
 ## Notes
 

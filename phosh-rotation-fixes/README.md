@@ -57,7 +57,8 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 | Original `/usr/libexec/phosh` | sha256 `a6122daa18319e46…` |
 | Source | [FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c) |
 
-Confirmed on: FuriPhone FLX1s, FuriOS 14 forky, 2026-12-24
+**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: rotation lock, quick turns, card of an Android app.  
+**On a PC:** `prebuilt/phosh` under emulation, with stand-ins for sensor and lock. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
 ## Notes
 
