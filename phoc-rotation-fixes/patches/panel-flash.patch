@@ -1,0 +1,74 @@
+layer-shell-effects: Don't slide folded surfaces that are at rest
+
+When the output turns, a folded panel gets a new margin. The commit handler
+answered with a slide from the old to the new position, which sweeps the panel
+over the screen. Apply the margin at once if nothing is moving. Until the
+client has adjusted its height, place the panel by the height it has.
+
+diff --git a/src/layer-shell-effects.c b/src/layer-shell-effects.c
+index 040e853..5aa1f29 100644
+--- a/src/layer-shell-effects.c
++++ b/src/layer-shell-effects.c
+@@ -718,12 +718,16 @@ stacked_target_layer_surface_handle_destroy (struct wl_listener *listener, void
+ }
+ 
+ 
++static void apply_margin (PhocDraggableLayerSurface *drag_surface, double margin);
++
+ static void
+ draggable_layer_surface_handle_commit (struct wl_listener *listener, void *data)
+ {
+   PhocDraggableLayerSurface *drag_surface =
+     wl_container_of(listener, drag_surface, surface_handle_commit);
+   PhocLayerSurface *layer_surface = drag_surface->layer_surface;
++  struct wlr_surface *surface;
++  int32_t old_folded = drag_surface->current.folded;
+   gboolean changed = FALSE;
+ 
+   if (layer_surface == NULL)
+@@ -739,12 +743,27 @@ draggable_layer_surface_handle_commit (struct wl_listener *listener, void *data)
+   drag_surface->current.drag_mode = drag_surface->pending.drag_mode;
+   drag_surface->current.drag_handle = drag_surface->pending.drag_handle;
+ 
+-  /* Update animation end in case it's ongoing to compensate for size changes */
+   if (changed && drag_surface->drag.anim_dir == ANIM_DIR_IN) {
++    PhocOutput *output = phoc_layer_surface_get_output (layer_surface);
++
+     drag_surface->drag.anim_end = drag_surface->current.folded;
+-    phoc_draggable_layer_surface_slide (drag_surface, ANIM_DIR_IN);
++    if (output && old_folded && drag_surface->state == PHOC_DRAGGABLE_SURFACE_STATE_NONE) {
++      /* Folded and at rest: adjust to the new size right away. Sliding there would
++       * unveil the surface, e.g. on output rotation. Only the initial fold slides. */
++      apply_margin (drag_surface, drag_surface->current.folded);
++      phoc_layer_shell_arrange (output);
++      phoc_output_damage_whole (output);
++    } else {
++      /* Update animation end in case it's ongoing to compensate for size changes */
++      phoc_draggable_layer_surface_slide (drag_surface, ANIM_DIR_IN);
++    }
+   }
+ 
++  /* Folded surfaces are placed by the height the client has actually committed */
++  surface = layer_surface->layer_surface->surface;
++  if (surface->previous.height != surface->current.height && layer_surface->layer_surface->output)
++    phoc_layer_shell_arrange (phoc_layer_surface_get_output (layer_surface));
++
+   /* TODO: cancel related gestures on drag mode changes */
+ 
+   /* Keep in sync with layer surface geometry changes */
+diff --git a/src/layer-shell.c b/src/layer-shell.c
+index c8d92d5..1a228ba 100644
+--- a/src/layer-shell.c
++++ b/src/layer-shell.c
+@@ -201,6 +201,11 @@ arrange_layer (PhocOutput                     *output,
+       box.y += state->margin.top;
+     } else if ((state->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM)) {
+       box.y -= state->margin.bottom;
++      /* A folded surface that hasn't adjusted to the new height yet, e.g. on output
++       * rotation: the margin belongs to the old height, so keep that one at the edge */
++      if (state->margin.bottom < 0 && wlr_layer_surface->surface->mapped &&
++          phoc_desktop_get_draggable_layer_surface (output->desktop, layer_surface))
++        box.y += box.height - wlr_layer_surface->surface->current.height;
+     }
+     if (box.width < 0 || box.height < 0) {
+       g_warning_once ("Layer surface '%s' has negative bounds %dx%d - ignoring",

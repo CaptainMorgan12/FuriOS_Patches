@@ -1,0 +1,101 @@
+andromeda-session.service: Wait while the on-screen keyboard is unfolded
+
+phosh crashes when "andromeda session start" runs while the keyboard is
+unfolded on the lock screen. Two new files, the unit itself is not changed.
+
+diff --git a/etc/systemd/user/andromeda-session.service.d/10-furios-patches-wait-keyboard.conf b/etc/systemd/user/andromeda-session.service.d/10-furios-patches-wait-keyboard.conf
+new file mode 100644
+index 0000000..3b86cef
+--- /dev/null
++++ b/etc/systemd/user/andromeda-session.service.d/10-furios-patches-wait-keyboard.conf
+@@ -0,0 +1,4 @@
++# Start Android only while the on-screen keyboard is folded
++[Service]
++ExecStartPre=/usr/local/libexec/furios-patches-wait-keyboard
++TimeoutStartSec=infinity
+diff --git a/usr/local/libexec/furios-patches-wait-keyboard b/usr/local/libexec/furios-patches-wait-keyboard
+new file mode 100755
+index 0000000..0ea0ebd
+--- /dev/null
++++ b/usr/local/libexec/furios-patches-wait-keyboard
+@@ -0,0 +1,80 @@
++#!/usr/bin/python3
++# Holds back the Android autostart while the on-screen keyboard is unfolded.
++# phosh crashes when `andromeda session start` runs in that state.
++# Runs as ExecStartPre of andromeda-session.service, see 10-furios-patches-wait-keyboard.conf.
++# Exit 0: start Android. Exit 1: the shell went away, do not start it.
++import sys
++
++from gi.repository import Gio, GLib
++
++OSK = "sm.puri.OSK0"
++OSK_PATH = "/sm/puri/OSK0"
++PROPS = "org.freedesktop.DBus.Properties"
++SHELL = "org.gnome.ScreenSaver"  # owned by phosh
++SETTLE = 10  # seconds the keyboard has to stay folded once we had to wait;
++             # it also folds after a typing pause or a wrong password
++
++
++class WaitKeyboard:
++    def __init__(self):
++        self.loop = GLib.MainLoop()
++        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
++        self.rc = 0
++        self.timer = 0
++        self.waited = False
++        self.shell_seen = False
++
++    def unfolded(self):
++        try:
++            return self.bus.call_sync(OSK, OSK_PATH, PROPS, "Get",
++                                      GLib.Variant("(ss)", (OSK, "Visible")), None,
++                                      Gio.DBusCallFlags.NO_AUTO_START, 5000, None).unpack()[0]
++        except GLib.Error as e:
++            print(f"no keyboard state, treating it as folded: {e.message}", flush=True)
++            return False
++
++    def finish(self, rc, message):
++        print(message, flush=True)
++        self.rc = rc
++        self.loop.quit()
++
++    def check(self, *_):
++        if self.timer:
++            GLib.source_remove(self.timer)
++            self.timer = 0
++        if self.unfolded():
++            if not self.waited:
++                print("keyboard unfolded, waiting", flush=True)
++            self.waited = True
++        elif self.waited:
++            self.timer = GLib.timeout_add_seconds(SETTLE, self.settled)
++        else:
++            self.finish(0, "keyboard folded, starting Android")
++
++    def settled(self):
++        self.timer = 0
++        if not self.unfolded():
++            self.finish(0, "keyboard folded again, starting Android")
++        return GLib.SOURCE_REMOVE
++
++    def on_shell(self, *_):
++        self.shell_seen = True
++
++    def on_shell_gone(self, *_):
++        if self.shell_seen:
++            self.finish(1, "the shell went away, not starting Android")
++
++    def run(self):
++        self.bus.signal_subscribe(OSK, PROPS, "PropertiesChanged", OSK_PATH, None,
++                                  Gio.DBusSignalFlags.NONE, self.check)
++        Gio.bus_watch_name_on_connection(self.bus, SHELL, Gio.BusNameWatcherFlags.NONE,
++                                         self.on_shell, self.on_shell_gone)
++        # Reports the current state once, then every keyboard restart.
++        Gio.bus_watch_name_on_connection(self.bus, OSK, Gio.BusNameWatcherFlags.NONE,
++                                         self.check, self.check)
++        self.loop.run()
++        return self.rc
++
++
++if __name__ == "__main__":
++    sys.exit(WaitKeyboard().run())

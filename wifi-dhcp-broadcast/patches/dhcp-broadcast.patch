@@ -1,0 +1,13 @@
+udev: Request DHCP replies by broadcast on wlan0
+
+One new file.
+
+diff --git a/etc/udev/rules.d/82-furios-patches-wifi-dhcp-broadcast.rules b/etc/udev/rules.d/82-furios-patches-wifi-dhcp-broadcast.rules
+new file mode 100644
+index 0000000..b4b4e61
+--- /dev/null
++++ b/etc/udev/rules.d/82-furios-patches-wifi-dhcp-broadcast.rules
+@@ -0,0 +1,3 @@
++# Ask the router to answer DHCP by broadcast: direct replies do not reach this
++# phone before it has an address. Read by NetworkManager.
++ACTION!="remove", SUBSYSTEM=="net", KERNEL=="wlan0", ENV{ID_NET_DHCP_BROADCAST}="1"

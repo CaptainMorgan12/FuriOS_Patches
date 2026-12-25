@@ -1,0 +1,35 @@
+Turn Android's picture when the composer reports a rotation
+
+Two new files for Android's vendor folder. No "$" in the .rc file: init
+expands arguments of vendor files three times.
+
+diff --git a/vendor/etc/furios-patches-rotation.sh b/vendor/etc/furios-patches-rotation.sh
+new file mode 100644
+index 0000000..3ae91ea
+--- /dev/null
++++ b/vendor/etc/furios-patches-rotation.sh
+@@ -0,0 +1,7 @@
++# Turns Android to match the output transform published by the composer.
++# Reads the value again afterwards: commands of quick rotations can overlap.
++while r=$(/system/bin/getprop andromeda.output_rotation); do
++    case "$r" in [0-3]) ;; *) exit 1 ;; esac
++    /system/bin/cmd window user-rotation lock "$r"
++    [ "$r" = "$(/system/bin/getprop andromeda.output_rotation)" ] && exit 0
++done
+diff --git a/vendor/etc/init/furios-patches-rotation.rc b/vendor/etc/init/furios-patches-rotation.rc
+new file mode 100644
+index 0000000..6651387
+--- /dev/null
++++ b/vendor/etc/init/furios-patches-rotation.rc
+@@ -0,0 +1,11 @@
++# Android turns its picture to match the output transform published by the composer.
++on property:sys.boot_completed=1
++    exec_background - shell shell -- /system/bin/cmd window fixed-to-user-rotation enabled
++
++on property:sys.boot_completed=1 && property:andromeda.output_rotation=*
++    exec_background - shell shell -- /system/bin/sh /vendor/etc/furios-patches-rotation.sh
++
++# The composer draws nothing until the host clears furios.screen_off, one second after waking
++# Android. Ask for one more frame then, or a rotation in that second stays unseen.
++on property:furios.screen_off=false && property:sys.boot_completed=1
++    exec_background - system system -- /system/bin/service call SurfaceFlinger 1004

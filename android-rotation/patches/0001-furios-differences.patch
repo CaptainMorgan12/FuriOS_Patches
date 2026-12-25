@@ -1,0 +1,718 @@
+Rebuild the differences of FuriOS' hwcomposer.andromeda
+
+FuriOS ships this composer without public source. This patch turns Waydroid's
+public one into it: names (andromeda.* properties, app ids, the clipboard
+interface), the display size overrides, furios.screen_off, no window during the
+boot animation, defaults. The details were taken from the shipped library.
+Goes to hardware/andromeda in the Android tree; the interfaces for display,
+window and task stay those of hardware/waydroid.
+
+diff --git a/hwcomposer/Android.bp b/hwcomposer/Android.bp
+index 450a62b..df9517d 100644
+--- a/hwcomposer/Android.bp
++++ b/hwcomposer/Android.bp
+@@ -15,7 +15,7 @@
+ // HAL module implemenation stored in
+ // hw/<OVERLAY_HARDWARE_MODULE_ID>.<ro.product.board>.so
+ cc_library_shared {
+-    name: "hwcomposer.waydroid",
++    name: "hwcomposer.andromeda",
+     relative_install_path: "hw",
+     vendor: true,
+     shared_libs: [
+@@ -29,7 +29,7 @@ cc_library_shared {
+         "libdrm",
+         "libEGL",
+         "libGLESv2",
+-        "vendor.waydroid.clipboard@1.0",
++        "vendor.andromeda.clipboard@1.0",
+         "vendor.waydroid.display@1.0",
+         "vendor.waydroid.display@1.1",
+         "vendor.waydroid.task@1.0",
+@@ -47,7 +47,7 @@ cc_library_shared {
+         "extension.cpp",
+         "hwcomposer.cpp",
+         "wayland-hwc.cpp",
+-        "WaydroidClipboard.cpp",
++        "AndromedaClipboard.cpp",
+         "WaydroidWindow.cpp",
+         "egl-tools.cpp",
+     ],
+@@ -65,13 +65,13 @@ cc_library_shared {
+         "-Wall",
+         "-Werror",
+     ],
+-    generated_sources: ["wayland_android_client_protocol_sources"],
+-    generated_headers: ["wayland_android_client_protocol_headers"],
++    generated_sources: ["andromeda_wayland_android_client_protocol_sources"],
++    generated_headers: ["andromeda_wayland_android_client_protocol_headers"],
+ }
+ 
+ // Generate wayland-android protocol source file
+ genrule {
+-    name: "wayland_android_client_protocol_sources",
++    name: "andromeda_wayland_android_client_protocol_sources",
+     srcs: ["wayland-android.xml"],
+     tools: ["wayland_scanner"],
+     cmd: "$(location wayland_scanner) code < $(in) > $(out)",
+@@ -79,7 +79,7 @@ genrule {
+ }
+ // Generate wayland-android protocol header file
+ genrule {
+-    name: "wayland_android_client_protocol_headers",
++    name: "andromeda_wayland_android_client_protocol_headers",
+     srcs: ["wayland-android.xml"],
+     tools: ["wayland_scanner"],
+     cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
+diff --git a/hwcomposer/WaydroidClipboard.cpp b/hwcomposer/AndromedaClipboard.cpp
+similarity index 92%
+rename from hwcomposer/WaydroidClipboard.cpp
+rename to hwcomposer/AndromedaClipboard.cpp
+index 3b3ab63..4a7b6e1 100644
+--- a/hwcomposer/WaydroidClipboard.cpp
++++ b/hwcomposer/AndromedaClipboard.cpp
+@@ -18,7 +18,7 @@
+  * https://emersion.fr/blog/2020/wayland-clipboard-drag-and-drop/
+  */
+ 
+-#include "WaydroidClipboard.h"
++#include "AndromedaClipboard.h"
+ 
+ #include <log/log.h>
+ #include <unistd.h>
+@@ -145,9 +145,9 @@ static const struct wl_data_device_listener data_device_listener = {
+     .selection = data_device_handle_selection,
+ };
+ 
+-namespace vendor::waydroid::clipboard::implementation {
++namespace vendor::andromeda::clipboard::implementation {
+ 
+-WaydroidClipboard::WaydroidClipboard(struct display* display)
++AndromedaClipboard::AndromedaClipboard(struct display* display)
+     : mDisplay(display)
+ {
+     if (!mDisplay->data_device)
+@@ -155,8 +155,8 @@ WaydroidClipboard::WaydroidClipboard(struct display* display)
+     wl_data_device_add_listener(mDisplay->data_device, &data_device_listener, mDisplay);
+ }
+ 
+-// Methods from ::vendor::waydroid::clipboard::V1_0::IWaydroidClipboard follow.
+-Return<void> WaydroidClipboard::sendClipboardData(const hidl_string& in) {
++// Methods from ::vendor::waydroid::clipboard::V1_0::IAndromedaClipboard follow.
++Return<void> AndromedaClipboard::sendClipboardData(const hidl_string& in) {
+     mDisplay->clipboard = in;
+ 
+     if (!mDisplay->data_device)
+@@ -171,9 +171,9 @@ Return<void> WaydroidClipboard::sendClipboardData(const hidl_string& in) {
+     return Void();
+ }
+ 
+-Return<void> WaydroidClipboard::getClipboardData(getClipboardData_cb out_cb) {
++Return<void> AndromedaClipboard::getClipboardData(getClipboardData_cb out_cb) {
+     out_cb(mDisplay->clipboard);
+     return Void();
+ }
+ 
+-}  // namespace vendor::waydroid::clipboard::implementation
++}  // namespace vendor::andromeda::clipboard::implementation
+diff --git a/hwcomposer/WaydroidClipboard.h b/hwcomposer/AndromedaClipboard.h
+similarity index 75%
+rename from hwcomposer/WaydroidClipboard.h
+rename to hwcomposer/AndromedaClipboard.h
+index 4a2d40c..04bdc8e 100644
+--- a/hwcomposer/WaydroidClipboard.h
++++ b/hwcomposer/AndromedaClipboard.h
+@@ -16,13 +16,13 @@
+ 
+ #pragma once
+ 
+-#include <vendor/waydroid/clipboard/1.0/IWaydroidClipboard.h>
++#include <vendor/andromeda/clipboard/1.0/IAndromedaClipboard.h>
+ #include <hidl/MQDescriptor.h>
+ #include <hidl/Status.h>
+ 
+ #include "wayland-hwc.h"
+ 
+-namespace vendor::waydroid::clipboard::implementation {
++namespace vendor::andromeda::clipboard::implementation {
+ 
+ using ::android::hardware::hidl_array;
+ using ::android::hardware::hidl_memory;
+@@ -32,14 +32,14 @@ using ::android::hardware::Return;
+ using ::android::hardware::Void;
+ using ::android::sp;
+ 
+-struct WaydroidClipboard : public V1_0::IWaydroidClipboard {
++struct AndromedaClipboard : public V1_0::IAndromedaClipboard {
+   public:
+-    WaydroidClipboard(struct display *display);
+-    // Methods from ::vendor::waydroid::clipboard::V1_0::IWaydroidClipboard follow.
++    AndromedaClipboard(struct display *display);
++    // Methods from ::vendor::waydroid::clipboard::V1_0::IAndromedaClipboard follow.
+     Return<void> sendClipboardData(const hidl_string& value) override;
+     Return<void> getClipboardData(getClipboardData_cb _hidl_cb) override;
+   private:
+     struct display *mDisplay;
+ };
+ 
+-}  // namespace vendor::waydroid::clipboard::implementation
++}  // namespace vendor::andromeda::clipboard::implementation
+diff --git a/hwcomposer/WaydroidWindow.cpp b/hwcomposer/WaydroidWindow.cpp
+index f4a570b..d85ae39 100644
+--- a/hwcomposer/WaydroidWindow.cpp
++++ b/hwcomposer/WaydroidWindow.cpp
+@@ -42,8 +42,8 @@ Return<bool> WaydroidWindow::minimize(const hidl_string& packageName) {
+     if (!mDisplay->wm_base)
+         return false;
+ 
+-    property_get("waydroid.active_apps", property, "Waydroid");
+-    if (!strcmp(property, "Waydroid"))
++    property_get("andromeda.active_apps", property, "Andromeda");
++    if (!strcmp(property, "Andromeda"))
+         return false;
+ 
+     std::scoped_lock lock(mDisplay->windowsMutex);
+@@ -68,9 +68,9 @@ Return<void> WaydroidWindow::setPointerCapture(const hidl_string& packageName, b
+     if (!mDisplay->pointer)
+         return Void();
+ 
+-    property_get("waydroid.active_apps", property, "Waydroid");
+-    if (!strcmp(property, "Waydroid"))
+-        windowName = "Waydroid";
++    property_get("andromeda.active_apps", property, "Andromeda");
++    if (!strcmp(property, "Andromeda"))
++        windowName = "Andromeda";
+ 
+     std::scoped_lock lock(mDisplay->windowsMutex);
+     for (auto it = mDisplay->windows.begin(); it != mDisplay->windows.end(); it++) {
+@@ -116,8 +116,8 @@ Return<void> WaydroidWindow::setIdleInhibit(const hidl_string& task, bool enable
+     if (!mDisplay->idle_manager)
+         return Void();
+ 
+-    property_get("waydroid.active_apps", property, "Waydroid");
+-    if (!strcmp(property, "Waydroid"))
++    property_get("andromeda.active_apps", property, "Andromeda");
++    if (!strcmp(property, "Andromeda"))
+         taskID = "0";
+ 
+     std::scoped_lock lock(mDisplay->windowsMutex);
+diff --git a/hwcomposer/hwcomposer.cpp b/hwcomposer/hwcomposer.cpp
+index b155a95..eead42f 100644
+--- a/hwcomposer/hwcomposer.cpp
++++ b/hwcomposer/hwcomposer.cpp
+@@ -46,7 +46,7 @@
+ #include <utils/Trace.h>
+ 
+ #include "extension.h"
+-#include "WaydroidClipboard.h"
++#include "AndromedaClipboard.h"
+ #include "WaydroidWindow.h"
+ #include "egl-tools.h"
+ 
+@@ -57,13 +57,13 @@ using ::vendor::waydroid::display::V1_1::IWaydroidDisplay;
+ using ::vendor::waydroid::display::V1_1::implementation::WaydroidDisplay;
+ using ::vendor::waydroid::window::V1_1::IWaydroidWindow;
+ using ::vendor::waydroid::window::implementation::WaydroidWindow;
+-using ::vendor::waydroid::clipboard::V1_0::IWaydroidClipboard;
+-using ::vendor::waydroid::clipboard::implementation::WaydroidClipboard;
++using ::vendor::andromeda::clipboard::V1_0::IAndromedaClipboard;
++using ::vendor::andromeda::clipboard::implementation::AndromedaClipboard;
+ 
+ using ::android::OK;
+ using ::android::status_t;
+ 
+-#define WINDOW_DECORATION_OUTSET 15
++#define WINDOW_DECORATION_OUTSET 20
+ 
+ struct waydroid_hwc_composer_device_1 {
+     hwc_composer_device_1_t base; // constant after init
+@@ -432,9 +432,15 @@ static const struct wp_presentation_feedback_listener feedback_listener = {
+ 
+ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                    hwc_display_contents_1_t** displays) {
+-    char property[PROPERTY_VALUE_MAX];
++    char property[PROPERTY_VALUE_MAX] = {0};
++    char screen_off[PROPERTY_VALUE_MAX] = {0};
+     struct waydroid_hwc_composer_device_1* pdev = (struct waydroid_hwc_composer_device_1*)dev;
+ 
++    // Nothing to draw while the phone's screen is off
++    property_get("furios.screen_off", screen_off, "false");
++    if (!strcmp(screen_off, "true"))
++        return 0;
++
+     if (!numDisplays || !displays) {
+         return 0;
+     }
+@@ -466,32 +472,36 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+ 
+ 
+     /*
+-     * In prop "persist.waydroid.multi_windows" we detect HWC let SF rander layers 
++     * In prop "persist.andromeda.multi_windows" we detect HWC let SF rander layers 
+      * And just show the target client layer (single windows mode) or
+      * render each layers in wayland surface and subsurfaces.
+-     * In prop "waydroid.active_apps" we choose what to be shown in window
++     * In prop "andromeda.active_apps" we choose what to be shown in window
+      * and here if HWC is in single mode we show the screen only if any task are in screen
+      * and in multi windows mode we group layers with same task ID in a wayland window.
+-     * And in prop "waydroid.blacklist_apps" we select apps to not show in display.
++     * And in prop "andromeda.blacklist_apps" we select apps to not show in display.
+      * 
+-     * "waydroid.active_apps" prop can be: 
++     * "andromeda.active_apps" prop can be: 
+      * "none": No windows
+      * "Waydroid": Shows android screen in a single window
+      * "AppID": Shows apps in related windows as explained above
+      */
+-    property_get("waydroid.active_apps", property, "none");
++    property_get("andromeda.active_apps", property, "none");
+     std::string active_apps = std::string(property);
+-    property_get("waydroid.blacklist_apps", property, "com.android.launcher3");
++    property_get("andromeda.blacklist_apps", property, "io.furios.launcher");
+     std::string blacklist_apps = std::string(property);
+     std::string single_layer_tid;
+     std::string single_layer_aid;
+ 
+-    if (active_apps != "Waydroid" && !property_get_bool("waydroid.background_start", true)) {
++    // The full Android screen is never shown, only app windows
++    if (active_apps == "Andromeda")
++        return 0;
++
++    if (active_apps != "Andromeda" && !property_get_bool("andromeda.background_start", true)) {
+         for (size_t l = 0; l < contents->numHwLayers; l++) {
+             std::string layer_name = pdev->display->layer_names[l];
+             if (layer_name.rfind("BootAnimation#", 0) == 0) {
+-                // force single window mode during boot animation
+-                active_apps = "Waydroid";
++                // no window during the boot animation
++                active_apps = "none";
+                 break;
+             }
+         }
+@@ -511,9 +521,9 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                 close(fb_layer->acquireFenceFd);
+         }
+ 
+-        property_set("waydroid.open_windows", "0");
++        property_set("andromeda.open_windows", "0");
+         goto sync;
+-    } else if (active_apps == "Waydroid") {
++    } else if (active_apps == "Andromeda") {
+         // Clear all open windows if there's any and just keep "Waydroid"
+         if (pdev->windows.find(active_apps) == pdev->windows.end() || !pdev->windows[active_apps]->isActive) {
+             for (auto it = pdev->windows.begin(); it != pdev->windows.end(); it++) {
+@@ -568,14 +578,14 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                     close(fb_layer->acquireFenceFd);
+             }
+ 
+-            property_set("waydroid.open_windows", "0");
++            property_set("andromeda.open_windows", "0");
+             goto sync;
+         }
+         bool shouldCloseLeftover = true;
+         for (auto it = pdev->windows.cbegin(); it != pdev->windows.cend();) {
+             if (it->second) {
+                 // This window is closed, but android is still showing leftover layers, we detect it here
+-                if (!it->second->isActive || it->first == "Waydroid") {
++                if (!it->second->isActive || it->first == "Andromeda") {
+                     for (size_t l = 0; l < contents->numHwLayers; l++) {
+                         std::string layer_name = pdev->display->layer_names[l];
+                         if (layer_name.substr(0, 4) == "TID:") {
+@@ -591,7 +601,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                         pdev->windows.erase(it++);
+                         shouldCloseLeftover = true;
+                         std::string windows_size_str = std::to_string(pdev->windows.size());
+-                        property_set("waydroid.open_windows", windows_size_str.c_str());
++                        property_set("andromeda.open_windows", windows_size_str.c_str());
+                     } else
+                         ++it;
+                 } else
+@@ -632,7 +642,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                     destroy_window(it->second);
+                 pdev->windows.erase(it++);
+                 std::string windows_size_str = std::to_string(pdev->windows.size());
+-                property_set("waydroid.open_windows", windows_size_str.c_str());
++                property_set("andromeda.open_windows", windows_size_str.c_str());
+             } else {
+                 ++it;
+             }
+@@ -692,12 +702,12 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+         struct window *window = NULL;
+         std::string layer_name = pdev->display->layer_names[layer];
+ 
+-        if (active_apps == "Waydroid") {
++        if (active_apps == "Andromeda") {
+             // Show everything in a single window
+             if (pdev->windows.find(active_apps) == pdev->windows.end()) {
+                 pdev->windows[active_apps] = create_window(pdev->display, pdev->use_subsurface, active_apps, "0", {0, 0, 0, 255});
+                 std::string windows_size_str = std::to_string(pdev->windows.size());
+-                property_set("waydroid.open_windows", windows_size_str.c_str());
++                property_set("andromeda.open_windows", windows_size_str.c_str());
+             }
+             window = pdev->windows[active_apps];
+         } else if (!pdev->multi_windows) {
+@@ -705,7 +715,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                 if (pdev->windows.find(single_layer_tid) == pdev->windows.end()) {
+                     pdev->windows[single_layer_tid] = create_window(pdev->display, pdev->use_subsurface, single_layer_aid, single_layer_tid, {0, 0, 0, 255});
+                     std::string windows_size_str = std::to_string(pdev->windows.size());
+-                    property_set("waydroid.open_windows", windows_size_str.c_str());
++                    property_set("andromeda.open_windows", windows_size_str.c_str());
+                 }
+                 window = pdev->windows[single_layer_tid];
+             }
+@@ -730,7 +740,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                     if (pdev->windows.find(layer_tid) == pdev->windows.end()) {
+                         pdev->windows[layer_tid] = create_window(pdev->display, pdev->use_subsurface, layer_aid, layer_tid, {0, 0, 0, 0});
+                         std::string windows_size_str = std::to_string(pdev->windows.size());
+-                        property_set("waydroid.open_windows", windows_size_str.c_str());
++                        property_set("andromeda.open_windows", windows_size_str.c_str());
+                     }
+                     if (pdev->windows.find(layer_tid) != pdev->windows.end())
+                         window = pdev->windows[layer_tid];
+@@ -795,7 +805,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                 if (pdev->windows.find(LayerRawName) == pdev->windows.end()) {
+                     pdev->windows[LayerRawName] = create_window(pdev->display, pdev->use_subsurface, LayerRawName, "none", {0, 0, 0, 0});
+                     std::string windows_size_str = std::to_string(pdev->windows.size());
+-                    property_set("waydroid.open_windows", windows_size_str.c_str());
++                    property_set("andromeda.open_windows", windows_size_str.c_str());
+                 }
+                 if (pdev->windows.find(LayerRawName) != pdev->windows.end())
+                     window = pdev->windows[LayerRawName];
+@@ -911,7 +921,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+         if (it->second->input_region)
+             wl_surface_set_input_region(it->second->surface, it->second->input_region);
+ 
+-    if (!pdev->multi_windows && single_layer_tid.length() && active_apps != "Waydroid") {
++    if (!pdev->multi_windows && single_layer_tid.length() && active_apps != "Andromeda") {
+         for (auto const& [layer_tid, window] : pdev->windows) {
+             // Replace inactive app window buffer with snapshot in staged mode
+             if (layer_tid != single_layer_tid && !window->snapshot_buffer) {
+@@ -1002,25 +1012,35 @@ static int hwc_get_display_configs(struct hwc_composer_device_1* dev __unused,
+ static int32_t hwc_attribute(struct waydroid_hwc_composer_device_1* pdev,
+                              const uint32_t attribute) {
+     char property[PROPERTY_VALUE_MAX];
+-    int width = floor(pdev->display->width * pdev->display->scale);
+-    int height = floor(pdev->display->height * pdev->display->scale);
+     int density = 180;
+ 
+     switch(attribute) {
+         case HWC_DISPLAY_VSYNC_PERIOD:
+             return pdev->vsync_period_ns;
+         case HWC_DISPLAY_WIDTH: {
+-            if (property_get("persist.waydroid.width_padding", property, nullptr) > 0)
+-                width -= atoi(property);
++            int width;
++            if (property_get("andromeda.display_width_override", property, nullptr) > 0)
++                width = atoi(property);
++            else {
++                width = floor(pdev->display->width * pdev->display->scale);
++                if (property_get("persist.andromeda.width_padding", property, nullptr) > 0)
++                    width -= atoi(property);
++            }
+             std::string width_str = std::to_string(width);
+-            property_set("waydroid.display_width", width_str.c_str());
++            property_set("andromeda.display_width", width_str.c_str());
+             return width;
+         }
+         case HWC_DISPLAY_HEIGHT: {
+-            if (property_get("persist.waydroid.height_padding", property, nullptr) > 0)
+-                height -= atoi(property);
++            int height;
++            if (property_get("andromeda.display_height_override", property, nullptr) > 0)
++                height = atoi(property);
++            else {
++                height = floor(pdev->display->height * pdev->display->scale);
++                if (property_get("persist.andromeda.height_padding", property, nullptr) > 0)
++                    height -= atoi(property);
++            }
+             std::string height_str = std::to_string(height);
+-            property_set("waydroid.display_height", height_str.c_str());
++            property_set("andromeda.display_height", height_str.c_str());
+             return height;
+         }
+         case HWC_DISPLAY_DPI_X:
+@@ -1096,7 +1116,6 @@ static void* hwc_extension_thread(void* data) {
+ 
+     waydroidDisplay = new WaydroidDisplay(pdev->display);
+     if (waydroidDisplay == nullptr) {
+-        ALOGE("Can not create an instance of Waydroid Display HAL, exiting.");
+         goto shutdown;
+     }
+ 
+@@ -1124,7 +1143,6 @@ static void* hwc_window_service_thread(void* data) {
+ 
+     waydroidWindow = new WaydroidWindow(pdev->display);
+     if (waydroidWindow == nullptr) {
+-        ALOGE("Can not create an instance of Waydroid Window HAL, exiting.");
+         goto shutdown;
+     }
+ 
+@@ -1147,29 +1165,28 @@ shutdown:
+ 
+ static void* hwc_clipboard_service_thread(void *data) {
+     struct waydroid_hwc_composer_device_1* pdev = (struct waydroid_hwc_composer_device_1*)data;
+-    sp<IWaydroidClipboard> waydroidClipboard;
++    sp<IAndromedaClipboard> andromedaClipboard;
+     status_t status;
+ 
+-    waydroidClipboard = new WaydroidClipboard(pdev->display);
+-    if (waydroidClipboard == nullptr) {
+-        ALOGE("Can not create an instance of Waydroid Clipboard HAL, exiting.");
++    andromedaClipboard = new AndromedaClipboard(pdev->display);
++    if (andromedaClipboard == nullptr) {
+         goto shutdown;
+     }
+ 
+     configureRpcThreadpool(1, true /*callerWillJoin*/);
+ 
+-    status = waydroidClipboard->registerAsService();
++    status = andromedaClipboard->registerAsService();
+     if (status != OK) {
+-        ALOGE("Could not register service for Waydroid Clipboard HAL (%d).", status);
++        ALOGE("Failed to register Andromeda clipboard with status %d", status);
+     }
+ 
+-    ALOGI("Waydroid Clipboard HAL thread is ready.");
++    ALOGI("Andromeda clipboard is ready.");
+     joinRpcThreadpool();
+     // Should not pass this line
+ 
+ shutdown:
+     // In normal operation, we don't expect the thread pool to shutdown
+-    ALOGE("Waydroid Clipboard HAL service is shutting down.");
++    ALOGI("Andromeda clipboard stopping");
+     return NULL;
+ }
+ 
+@@ -1191,7 +1208,6 @@ static int hwc_open(const struct hw_module_t* module, const char* name,
+ 
+     waydroid_hwc_composer_device_1 *pdev = new waydroid_hwc_composer_device_1();
+     if (!pdev) {
+-        ALOGE("%s failed to allocate dev", __FUNCTION__);
+         return -ENOMEM;
+     }
+ 
+@@ -1210,17 +1226,17 @@ static int hwc_open(const struct hw_module_t* module, const char* name,
+     pdev->base.getDisplayConfigs = hwc_get_display_configs;
+     pdev->base.getDisplayAttributes = hwc_get_display_attributes;
+ 
+-    pdev->vsync_period_ns = 1000*1000*1000/60; // vsync is 60 hz
++    pdev->vsync_period_ns = 1000*1000*1000/120; // vsync is 120 hz
+ 
+-    pdev->multi_windows = property_get_bool("persist.waydroid.multi_windows", false);
+-    pdev->use_subsurface = property_get_bool("persist.waydroid.use_subsurface", false) || pdev->multi_windows;
++    pdev->multi_windows = property_get_bool("persist.andromeda.multi_windows", false);
++    pdev->use_subsurface = property_get_bool("persist.andromeda.use_subsurface", false) || pdev->multi_windows;
+     pdev->timeline_fd = sw_sync_timeline_create();
+     pdev->next_sync_point = 1;
+ 
+-    if (property_get("waydroid.xdg_runtime_dir", property, "/run/user/1000") > 0) {
++    if (property_get("andromeda.xdg_runtime_dir", property, "/run/user/1000") > 0) {
+         setenv("XDG_RUNTIME_DIR", property, 1);
+     }
+-    if (property_get("waydroid.wayland_display", property, "wayland-0") > 0) {
++    if (property_get("andromeda.wayland_display", property, "wayland-0") > 0) {
+         setenv("WAYLAND_DISPLAY", property, 1);
+     }
+     if (property_get("ro.hardware.gralloc", property, "default") > 0) {
+@@ -1238,11 +1254,11 @@ static int hwc_open(const struct hw_module_t* module, const char* name,
+     // Initialize width and height with user-provided overrides if any
+     choose_width_height(pdev->display, 0, 0);
+ 
+-    auto first_window = create_window(pdev->display, pdev->use_subsurface, "Waydroid", "0", {0, 0, 0, 255});
+-    if (!property_get_bool("waydroid.background_start", true)) {
+-        pdev->windows["Waydroid"] = first_window;
+-        property_set("waydroid.active_apps", "Waydroid");
+-        property_set("waydroid.open_windows", "1");
++    auto first_window = create_window(pdev->display, pdev->use_subsurface, "Andromeda", "0", {0, 0, 0, 255});
++    if (!property_get_bool("andromeda.background_start", true)) {
++        pdev->windows["Andromeda"] = first_window;
++        property_set("andromeda.active_apps", "Andromeda");
++        property_set("andromeda.open_windows", "1");
+     } else {
+         destroy_window(first_window);
+     }
+@@ -1250,7 +1266,7 @@ static int hwc_open(const struct hw_module_t* module, const char* name,
+     if (pdev->display->refresh > 1000 && pdev->display->refresh < 1000000)
+         pdev->vsync_period_ns = 1000 * 1000 * 1000 / (pdev->display->refresh / 1000);
+ 
+-    if (!property_get_bool("persist.waydroid.cursor_on_subsurface", false)) {
++    if (!property_get_bool("persist.andromeda.cursor_on_subsurface", false)) {
+         pdev->display->cursor_surface =
+             wl_compositor_create_surface(pdev->display->compositor);
+         if (pdev->display->viewporter) {
+@@ -1316,7 +1332,7 @@ hwc_module_t HAL_MODULE_INFO_SYM = {
+         .module_api_version = HWC_MODULE_API_VERSION_0_1,
+         .hal_api_version = HARDWARE_HAL_API_VERSION,
+         .id = HWC_HARDWARE_MODULE_ID,
+-        .name = "Waydroid hwcomposer module",
++        .name = "Andromeda hwcomposer module",
+         .author = "The Android Open Source Project",
+         .methods = &hwc_module_methods,
+     }
+diff --git a/hwcomposer/wayland-hwc.cpp b/hwcomposer/wayland-hwc.cpp
+index 8ba3fbb..b3a1fa0 100644
+--- a/hwcomposer/wayland-hwc.cpp
++++ b/hwcomposer/wayland-hwc.cpp
+@@ -348,7 +348,7 @@ finished_computing_scale(struct display *d)
+     char property[PROPERTY_VALUE_MAX];
+     int default_density = 180;
+     std::string display_scale = std::to_string(d->scale);
+-    property_set("waydroid.display_scale", display_scale.c_str());
++    property_set("andromeda.display_scale", display_scale.c_str());
+     if (property_get("ro.sf.lcd_density", property, nullptr) <= 0) {
+         std::string lcd_density = std::to_string(int(default_density * d->scale));
+         property_set("ro.sf.lcd_density", lcd_density.c_str());
+@@ -361,12 +361,12 @@ void choose_width_height(struct display* display, int32_t hint_width, int32_t hi
+     int height = hint_height;
+ 
+     // Ignore hint it requested
+-    if (property_get("persist.waydroid.width", property, nullptr) > 0) {
++    if (property_get("persist.andromeda.width", property, nullptr) > 0) {
+         display->isMaximized = false;
+         width = atoi(property);
+     }
+ 
+-    if (property_get("persist.waydroid.height", property, nullptr) > 0) {
++    if (property_get("persist.andromeda.height", property, nullptr) > 0) {
+         display->isMaximized = false;
+         height = atoi(property);
+     }
+@@ -410,7 +410,7 @@ xdg_toplevel_handle_close(void *data, struct xdg_toplevel *)
+     if (window->display->task != nullptr) {
+         if (window->taskID != "none") {
+             if (window->taskID == "0") {
+-                property_set("waydroid.active_apps", "none");
++                property_set("andromeda.active_apps", "none");
+                 window->display->task->removeAllVisibleRecentTasks();
+             } else {
+                 window->display->task->removeTask(stoi(window->taskID));
+@@ -553,14 +553,14 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+             xdg_toplevel_set_maximized(window->xdg_toplevel);
+         const hidl_string appID_hidl(appID);
+         hidl_string appName_hidl(appID);
+-        if (appID != "Waydroid" && display->task)
++        if (appID != "Andromeda" && display->task)
+             display->task->getAppName(appID_hidl, [&](const hidl_string &value)
+                                       { xdg_toplevel_set_title(window->xdg_toplevel, value.c_str()); });
+         else
+             xdg_toplevel_set_title(window->xdg_toplevel, appID.c_str());
+ 
+-        if (appID != "Waydroid")
+-            appID = "waydroid." + appID;
++        if (appID != "Andromeda")
++            appID = "android." + appID;
+         xdg_toplevel_set_app_id(window->xdg_toplevel, appID.c_str());
+     } else if (display->shell) {
+         window->shell_surface =
+@@ -573,7 +573,7 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+             wl_shell_surface_set_maximized(window->shell_surface, display->output);
+         const hidl_string appID_hidl(appID);
+         hidl_string appName_hidl(appID);
+-        if (appID != "Waydroid" && display->task)
++        if (appID != "Andromeda" && display->task)
+             display->task->getAppName(appID_hidl, [&](const hidl_string &value)
+                                       { wl_shell_surface_set_title(window->shell_surface, value.c_str()); });
+         else
+@@ -609,7 +609,7 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+ 
+     // No subsurface background for us!
+     if ((!use_subsurfaces && !display->subcompositor) ||
+-        property_get_bool("persist.waydroid.no_background_subsurface", false))
++        property_get_bool("persist.andromeda.no_background_subsurface", false))
+         return window;
+ 
+     int fd = syscall(SYS_memfd_create, "buffer", 0);
+@@ -734,7 +734,7 @@ keyboard_handle_keymap(void *, struct wl_keyboard *,
+             std::string layout_name(namep);
+             std::string layout_id = layout_name.substr(0, layout_name.find(' '));
+             std::transform(layout_id.begin(), layout_id.end(), layout_id.begin(), ::tolower);
+-            property_set("waydroid.keyboard_layout", layout_id.c_str());
++            property_set("andromeda.keyboard_layout", layout_id.c_str());
+         }
+ 
+         xkb_keymap_unref(xkb_keymap);
+@@ -1267,7 +1267,7 @@ seat_handle_capabilities(void *data, struct wl_seat *seat, uint32_t wl_caps)
+         d->input_fd[INPUT_POINTER] = -1;
+         d->ptrPrvX = 0;
+         d->ptrPrvY = 0;
+-        d->reverseScroll = property_get_bool("persist.waydroid.reverse_scrolling", false);
++        d->reverseScroll = property_get_bool("persist.andromeda.reverse_scrolling", false);
+         mkfifo(INPUT_PIPE_NAME[INPUT_POINTER], S_IRWXO | S_IRWXG | S_IRWXU);
+         chown(INPUT_PIPE_NAME[INPUT_POINTER], 1000, 1000);
+         wl_pointer_add_listener(d->pointer, &pointer_listener, d);
+@@ -1329,7 +1329,7 @@ dmabuf_modifiers(void *data, struct zwp_linux_dmabuf_v1 * dmabuf,
+ 
+     std::stringstream prop_name_stream;
+     std::stringstream prop_value_stream;
+-    prop_name_stream << "waydroid.modifiers." << std::hex << format << "." << std::dec << d->modifiers[format].size();
++    prop_name_stream << "andromeda.modifiers." << std::hex << format << "." << std::dec << d->modifiers[format].size();
+     prop_value_stream << std::hex << modifier;
+     std::string prop_name = prop_name_stream.str();
+     std::string prop_value = prop_value_stream.str();
+@@ -1829,7 +1829,7 @@ registry_handle_global(void *data, struct wl_registry *registry,
+         wl_output_add_listener(d->output, &output_listener, d);
+         wl_display_roundtrip(d->display);
+     } else if (strcmp(interface, "wp_presentation") == 0) {
+-        bool no_presentation = property_get_bool("persist.waydroid.no_presentation", false);
++        bool no_presentation = property_get_bool("persist.andromeda.no_presentation", false);
+         if (!no_presentation) {
+             d->presentation = (struct wp_presentation*)wl_registry_bind(registry, id,
+                     &wp_presentation_interface, 1);
+@@ -1916,7 +1916,6 @@ create_display(const char *gralloc)
+ {
+     struct display *display = new struct display();
+     if (display == NULL) {
+-        ALOGE("out of memory");
+         return NULL;
+     }
+     wl_log_set_handler_client(wayland_log_handler);
+diff --git a/interfaces/Android.bp b/interfaces/Android.bp
+index a05d4f3..2c9d6bb 100644
+--- a/interfaces/Android.bp
++++ b/interfaces/Android.bp
+@@ -1,4 +1,4 @@
+ hidl_package_root {
+-    name: "vendor.waydroid",
+-    path: "hardware/waydroid/interfaces",
++    name: "vendor.andromeda",
++    path: "hardware/andromeda/interfaces",
+ }
+diff --git a/interfaces/clipboard/1.0/Android.bp b/interfaces/clipboard/1.0/Android.bp
+index 1856cb2..2be1dbb 100644
+--- a/interfaces/clipboard/1.0/Android.bp
++++ b/interfaces/clipboard/1.0/Android.bp
+@@ -1,11 +1,11 @@
+ // This file is autogenerated by hidl-gen -Landroidbp.
+ 
+ hidl_interface {
+-    name: "vendor.waydroid.clipboard@1.0",
+-    root: "vendor.waydroid",
++    name: "vendor.andromeda.clipboard@1.0",
++    root: "vendor.andromeda",
+     system_ext_specific: true,
+     srcs: [
+-        "IWaydroidClipboard.hal",
++        "IAndromedaClipboard.hal",
+     ],
+     interfaces: [
+         "android.hidl.base@1.0",
+diff --git a/interfaces/clipboard/1.0/IWaydroidClipboard.hal b/interfaces/clipboard/1.0/IAndromedaClipboard.hal
+similarity index 90%
+rename from interfaces/clipboard/1.0/IWaydroidClipboard.hal
+rename to interfaces/clipboard/1.0/IAndromedaClipboard.hal
+index 93f1e3d..922460e 100644
+--- a/interfaces/clipboard/1.0/IWaydroidClipboard.hal
++++ b/interfaces/clipboard/1.0/IAndromedaClipboard.hal
+@@ -13,9 +13,9 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
+-package vendor.waydroid.clipboard@1.0;
++package vendor.andromeda.clipboard@1.0;
+ 
+-interface IWaydroidClipboard {
++interface IAndromedaClipboard {
+     sendClipboardData(string value);
+     getClipboardData() generates (string value);
+ };

@@ -1,0 +1,36 @@
+render: Respect the buffer transform in thumbnails
+
+view_render_to_buffer_iterator() computed the matrix with the transform of the
+surface and then overwrote it with a flip that the android renderer needs. Use
+the transform, and flip the picture as a whole for that renderer. This also
+puts subsurfaces in the right place.
+
+diff --git a/src/render.c b/src/render.c
+index fdfaa69..976083e 100644
+--- a/src/render.c
++++ b/src/render.c
+@@ -652,6 +652,12 @@ view_render_to_buffer_iterator (struct wlr_surface *surface, int sx, int sy, voi
+ 
+   float proj[9];
+   wlr_matrix_identity (proj);
++  /* The android renderer draws thumbnails upside down. Flip the picture as a whole:
++   * flipping each surface would leave subsurfaces in the wrong place. */
++  if (wlr_renderer_is_android (self->wlr_renderer)) {
++    wlr_matrix_translate (proj, 0, data->height);
++    wlr_matrix_scale (proj, 1, -1);
++  }
+   wlr_matrix_scale (proj, scale, scale);
+   wlr_matrix_translate (proj, -geo.x, -geo.y);
+ 
+@@ -666,9 +672,8 @@ view_render_to_buffer_iterator (struct wlr_surface *surface, int sx, int sy, voi
+   };
+ 
+   float mat[9];
+-  wlr_matrix_project_box (mat, &dst_box, wlr_output_transform_invert (surface->current.transform), 0, proj);
+-  /* Droidian FIXME: handle this in wlroots? */
+-  wlr_matrix_project_box (mat, &dst_box, WL_OUTPUT_TRANSFORM_FLIPPED_180, 0, proj);
++  /* Same direction as in render_texture (), so that it looks like on the output */
++  wlr_matrix_project_box (mat, &dst_box, surface->current.transform, 0, proj);
+   wlr_render_subtexture_with_matrix (self->wlr_renderer, texture, &src_box, mat, 1.0);
+ }
+ 

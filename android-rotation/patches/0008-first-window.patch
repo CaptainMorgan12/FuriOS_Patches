@@ -1,0 +1,21 @@
+No fullscreen for the first window
+
+hwc_open creates it only to measure. It never gets a picture, so the panel was
+black until an app drew.
+
+diff --git a/hwcomposer/wayland-hwc.cpp b/hwcomposer/wayland-hwc.cpp
+index 0d72737..9265bed 100644
+--- a/hwcomposer/wayland-hwc.cpp
++++ b/hwcomposer/wayland-hwc.cpp
+@@ -666,7 +666,10 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+         // orientation would freeze. Without it the window stays maximized.
+         if (display->isMaximized || !display->height || !display->width) {
+             if (display->xdg_output) {
+-                xdg_toplevel_set_fullscreen(window->xdg_toplevel, NULL);
++                // Not for the first window of hwc_open: it never gets a picture, and phoc would show
++                // nothing else, a black screen until something redraws.
++                if (appID != "Andromeda")
++                    xdg_toplevel_set_fullscreen(window->xdg_toplevel, NULL);
+                 display->wantsFullscreen = true;
+             } else {
+                 xdg_toplevel_set_maximized(window->xdg_toplevel);

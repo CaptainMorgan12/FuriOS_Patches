@@ -1,0 +1,45 @@
+Do not configure the binder threadpool again in every service thread
+
+Same change as upstream 4aee4c8. The composer service has set up its pool
+before; a second call aborts with "Binder threadpool cannot be shrunk",
+now and then at the start of Android.
+
+diff --git a/hwcomposer/hwcomposer.cpp b/hwcomposer/hwcomposer.cpp
+index eead42f..b3dee2f 100644
+--- a/hwcomposer/hwcomposer.cpp
++++ b/hwcomposer/hwcomposer.cpp
+@@ -50,7 +50,6 @@
+ #include "WaydroidWindow.h"
+ #include "egl-tools.h"
+ 
+-using ::android::hardware::configureRpcThreadpool;
+ using ::android::hardware::joinRpcThreadpool;
+ 
+ using ::vendor::waydroid::display::V1_1::IWaydroidDisplay;
+@@ -1119,8 +1118,6 @@ static void* hwc_extension_thread(void* data) {
+         goto shutdown;
+     }
+ 
+-    configureRpcThreadpool(1, true /*callerWillJoin*/);
+-
+     status = waydroidDisplay->registerAsService();
+     if (status != OK) {
+         ALOGE("Could not register service for Waydroid Display HAL (%d).", status);
+@@ -1146,8 +1143,6 @@ static void* hwc_window_service_thread(void* data) {
+         goto shutdown;
+     }
+ 
+-    configureRpcThreadpool(1, true /*callerWillJoin*/);
+-
+     status = waydroidWindow->registerAsService();
+     if (status != OK) {
+         ALOGE("Could not register service for Waydroid Window HAL (%d).", status);
+@@ -1173,8 +1168,6 @@ static void* hwc_clipboard_service_thread(void *data) {
+         goto shutdown;
+     }
+ 
+-    configureRpcThreadpool(1, true /*callerWillJoin*/);
+-
+     status = andromedaClipboard->registerAsService();
+     if (status != OK) {
+         ALOGE("Failed to register Andromeda clipboard with status %d", status);

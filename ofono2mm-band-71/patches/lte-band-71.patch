@@ -1,0 +1,18 @@
+types: Add LTE band 71
+
+The modem reports the band in its mask (byte 19, bit 6, next to band 66), but
+the table does not contain it, so it is not listed and every change of the
+bands switches it off.
+
+diff --git a/ofono2mm/types.py b/ofono2mm/types.py
+index 0568c41..7539269 100644
+--- a/ofono2mm/types.py
++++ b/ofono2mm/types.py
+@@ -267,6 +267,7 @@ _BANDS = [
+     [MM_MODEM_BAND_EUTRAN_64, 12,          7],
+     [MM_MODEM_BAND_EUTRAN_65, 19,          0],
+     [MM_MODEM_BAND_EUTRAN_66, 19,          1],
++    [MM_MODEM_BAND_EUTRAN_71, 19,          6],
+     # 5G
+     [MM_MODEM_BAND_NGRAN_1,   23,          0],
+     [MM_MODEM_BAND_NGRAN_2,   23,          1],

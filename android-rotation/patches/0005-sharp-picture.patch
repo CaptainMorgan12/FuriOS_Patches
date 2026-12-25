@@ -1,0 +1,242 @@
+Map buffer pixels to panel pixels one to one
+
+At scale 209/120 the 413x918 window covers 719x1599 panel pixels, and squeezing
+720x1600 into it blurs everything. Leave out the last row and column
+(wp_viewport.set_source) instead. The exact scale comes from
+wp_fractional_scale_v1, whose object now lives as long as the window.
+
+diff --git a/hwcomposer/hwcomposer.cpp b/hwcomposer/hwcomposer.cpp
+index 1362d0b..f7109bd 100644
+--- a/hwcomposer/hwcomposer.cpp
++++ b/hwcomposer/hwcomposer.cpp
+@@ -269,7 +269,7 @@ static void setup_viewport_source(wp_viewport *viewport, hwc_rect_t crop, uint32
+                            wl_fixed_from_double(fmax(1, sourceCrop.bottom - sourceCrop.top)));
+ }
+ 
+-static void setup_viewport_destination(wp_viewport *viewport, hwc_rect_t frame, struct display *display)
++static std::pair<int, int> setup_viewport_destination(wp_viewport *viewport, hwc_rect_t frame, struct display *display, int transform)
+ {
+     // One scale per axis. With the display bound to the panel mode, frame_w / scale_x is
+     // exactly the logical width (720/1.74334 = 413.0, 1600/1.74292 = 918.0), so the full-panel
+@@ -282,12 +282,13 @@ static void setup_viewport_destination(wp_viewport *viewport, hwc_rect_t frame,
+     // The rounding guards against 413.0000001. Turned surfaces have width and height swapped.
+     int width = fmax(1, ceil((frame.right - frame.left) / sx - 1e-6));
+     int height = fmax(1, ceil((frame.bottom - frame.top) / sy - 1e-6));
+-    if (picture_transform(display) & 1)
++    if (transform & 1)
+         std::swap(width, height);
+     wp_viewport_set_destination(viewport, width, height);
++    return {width, height};
+ }
+ 
+-static struct wl_surface *get_surface(struct waydroid_hwc_composer_device_1 *pdev, hwc_layer_1_t *layer, struct window *window, bool multi)
++static struct wl_surface *get_surface(struct waydroid_hwc_composer_device_1 *pdev, hwc_layer_1_t *layer, struct window *window, bool multi, int transform)
+ {
+     pdev->display->windows[window->surface] = window;
+     if (!multi) {
+@@ -298,7 +299,9 @@ static struct wl_surface *get_surface(struct waydroid_hwc_composer_device_1 *pde
+             (window->viewport || pdev->display->scale != 1 || pdev->display->scale_y != 1)) {
+             if (!window->viewport)
+                 window->viewport = wp_viewporter_get_viewport(pdev->display->viewporter, window->surface);
+-            setup_viewport_destination(window->viewport, layer->displayFrame, pdev->display);
++            auto [width, height] = setup_viewport_destination(window->viewport, layer->displayFrame, pdev->display, transform);
++            if (pdev->display->followTransform)
++                set_window_source(pdev->display, window, transform, width, height);
+         }
+         return window->surface;
+     }
+@@ -321,7 +324,7 @@ static struct wl_surface *get_surface(struct waydroid_hwc_composer_device_1 *pde
+ 
+     if (window->viewports[window->lastLayer]) {
+         setup_viewport_source(window->viewports[window->lastLayer], layer->sourceCropi, layer->transform);
+-        setup_viewport_destination(window->viewports[window->lastLayer], layer->displayFrame, pdev->display);
++        setup_viewport_destination(window->viewports[window->lastLayer], layer->displayFrame, pdev->display, transform);
+     }
+ 
+     wl_subsurface_set_position(window->subsurfaces[window->lastLayer],
+@@ -812,7 +815,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                     }
+                     if (pdev->display->cursor_viewport) {
+                         setup_viewport_source(pdev->display->cursor_viewport, fb_layer->sourceCropi, fb_layer->transform);
+-                        setup_viewport_destination(pdev->display->cursor_viewport, fb_layer->displayFrame, pdev->display);
++                        setup_viewport_destination(pdev->display->cursor_viewport, fb_layer->displayFrame, pdev->display, picture_transform(pdev->display));
+                     }
+ 
+                     wl_surface_commit(pdev->display->cursor_surface);
+@@ -868,7 +871,11 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+         // TODO: Implement per-layer explicit synchronization
+         fb_layer->releaseFenceFd = -1;
+ 
+-        struct wl_surface *surface = get_surface(pdev, fb_layer, window, pdev->use_subsurface);
++        // The output can turn meanwhile: size, source and transform must be of the same turn
++        int transform = picture_transform(pdev->display);
++        window->buffer_width = buf->width;
++        window->buffer_height = buf->height;
++        struct wl_surface *surface = get_surface(pdev, fb_layer, window, pdev->use_subsurface, transform);
+         if (!surface) {
+             ALOGE("Failed to get surface");
+             continue;
+@@ -914,7 +921,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                 break;
+         }
+         if (pdev->display->followTransform)
+-            wl_surface_set_buffer_transform(surface, surface_transform(pdev->display));
++            wl_surface_set_buffer_transform(surface, surface_transform(pdev->display, transform));
+ 
+         struct wp_presentation *pres = window->display->presentation;
+         if (pres) {
+diff --git a/hwcomposer/wayland-hwc.cpp b/hwcomposer/wayland-hwc.cpp
+index f6a5bdc..466d7fc 100644
+--- a/hwcomposer/wayland-hwc.cpp
++++ b/hwcomposer/wayland-hwc.cpp
+@@ -345,6 +345,7 @@ static const struct xdg_surface_listener xdg_surface_listener = {
+ 
+ 
+ static void apply_output_layout(struct display *d);
++static void geometry_changed(struct display *d);
+ static void to_panel(struct display *display, wl_fixed_t x_w, wl_fixed_t y_w, int *px, int *py);
+ 
+ static void
+@@ -578,6 +579,8 @@ destroy_window(struct window *window, bool keep)
+             wp_viewport_destroy(window->viewport);
+         if (window->input_region)
+             wl_region_destroy(window->input_region);
++        if (window->fractional_scale)
++            wp_fractional_scale_v1_destroy(window->fractional_scale);
+ 
+         wl_surface_destroy(window->surface);
+         wl_display_flush(window->display->display);
+@@ -598,6 +601,11 @@ static void fractional_scale_handle_preferred_scale(void *data, struct wp_fracti
+         // but for debugging purpuses we may decide to disable one
+         return;
+     }
++    // The exact scale, see set_window_source. xdg-output has only the rounded size.
++    if (display->scale120.exchange(scale_times_120) != (int)scale_times_120) {
++        std::scoped_lock lock(display->layoutMutex);
++        geometry_changed(display);
++    }
+     // (1) The divisor is 120.0, as in upstream and in the stock library.
+     // The protocol sends the scale in 120ths.
+     //
+@@ -697,13 +705,13 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+ 
+     wl_surface_commit(window->surface);
+ 
+-    if (calibrating && display->fractional_scale_manager) {
+-        // We only support one global scale
+-        wp_fractional_scale_v1* fs = wp_fractional_scale_manager_v1_get_fractional_scale(
++    if (display->fractional_scale_manager) {
++        // We only support one global scale. phoc sends it once the window is on the output.
++        window->fractional_scale = wp_fractional_scale_manager_v1_get_fractional_scale(
+                 display->fractional_scale_manager, window->surface);
+-        wp_fractional_scale_v1_add_listener(fs, &fractional_scale_listener, display);
+-        roundtrip(display);
+-        wp_fractional_scale_v1_destroy(fs);
++        wp_fractional_scale_v1_add_listener(window->fractional_scale, &fractional_scale_listener, display);
++        if (calibrating)
++            roundtrip(display);
+     }
+     finished_computing_scale(display);
+ 
+@@ -1611,7 +1619,13 @@ apply_output_layout(struct display *d)
+     if (d->followTransform && changed)
+         property_set("andromeda.output_rotation", std::to_string((4 - (transform & 3)) & 3).c_str());
+ 
+-    // Deferred to hwc_set: this handler also runs on the SF thread, inside the roundtrips
++    geometry_changed(d);
++}
++
++static void
++geometry_changed(struct display *d)
++{
++    // Deferred to hwc_set: the event handlers also run on the SF thread, inside the roundtrips
+     // of create_window, where hwc_set already holds windowsMutex.
+     d->needGeometry = true;
+     run_async(d, [d] {
+@@ -1629,15 +1643,40 @@ picture_transform(struct display *display)
+ // The value for wl_surface.set_buffer_transform. phoc before 0.50 turns the picture the wrong way
+ // round (fixed upstream in cbec6231), there the opposite quarter turn gives the right picture.
+ int
+-surface_transform(struct display *display)
++surface_transform(struct display *display, int transform)
+ {
+-    int transform = picture_transform(display);
+     if (display->invertBufferTransform &&
+         (transform == WL_OUTPUT_TRANSFORM_90 || transform == WL_OUTPUT_TRANSFORM_270))
+         transform ^= WL_OUTPUT_TRANSFORM_180;
+     return transform;
+ }
+ 
++// phoc draws the window a little smaller than the panel: 413x918 at scale 209/120 is 719x1599. Squeezing
++// 720x1600 pixels into that blurs all of them, so leave out what does not fit. The transform must be the
++// one set in the same commit: a source outside of the turned buffer is a protocol error.
++void
++set_window_source(struct display *display, struct window *window, int transform, int width, int height)
++{
++    int buffer_width = window->buffer_width, buffer_height = window->buffer_height;
++    if (transform & 1)
++        std::swap(buffer_width, buffer_height);
++    int scale = display->scale120;
++    int cut_x = buffer_width - (int)lround(width * scale / 120.0);
++    int cut_y = buffer_height - (int)lround(height * scale / 120.0);
++
++    if (!scale || cut_x < 0 || cut_x > 2 || cut_y < 0 || cut_y > 2 || !buffer_width || !buffer_height) {
++        wl_fixed_t unset = wl_fixed_from_int(-1);
++        wp_viewport_set_source(window->viewport, unset, unset, unset, unset);
++        return;
++    }
++    // Every pixel stays at its place on the panel. With the opposite quarter turn, see
++    // surface_transform, phoc takes the source from the opposite corner.
++    bool opposite = surface_transform(display, transform) != transform;
++    wp_viewport_set_source(window->viewport,
++                           wl_fixed_from_int(opposite ? cut_x : 0), wl_fixed_from_int(opposite ? cut_y : 0),
++                           wl_fixed_from_int(buffer_width - cut_x), wl_fixed_from_int(buffer_height - cut_y));
++}
++
+ // Surface position to panel pixel. Touch devices report in the panel's natural orientation,
+ // Android turns the coordinates together with its picture.
+ static void
+@@ -1689,8 +1728,10 @@ update_window_geometry(struct display *display)
+             wl_surface_commit(window->bg_surface);
+         if (window->viewport && display->followTransform) {
+             // The buffer stays valid, only its placement changes
++            int transform = picture_transform(display);
+             wp_viewport_set_destination(window->viewport, display->xdg_logical_w, display->xdg_logical_h);
+-            wl_surface_set_buffer_transform(window->surface, surface_transform(display));
++            set_window_source(display, window, transform, display->xdg_logical_w, display->xdg_logical_h);
++            wl_surface_set_buffer_transform(window->surface, surface_transform(display, transform));
+             wl_surface_commit(window->surface);
+         }
+         // Only the window in front: phoc would bring any other one to the front
+diff --git a/hwcomposer/wayland-hwc.h b/hwcomposer/wayland-hwc.h
+index 5f20d8b..bef0cae 100644
+--- a/hwcomposer/wayland-hwc.h
++++ b/hwcomposer/wayland-hwc.h
+@@ -198,6 +198,7 @@ struct display {
+     std::mutex workMutex;                   // work
+     std::condition_variable workCond;
+     std::list<std::function<void()>> work;  // run by hwc_worker_thread
++    std::atomic<int> scale120{0};           // exact output scale in 120ths, 0 if not announced
+ };
+ 
+ struct buffer {
+@@ -242,6 +243,9 @@ struct window {
+     bool isActive;
+     std::atomic<bool> configured{false};
+     std::atomic<bool> isFullscreen{false};
++    struct wp_fractional_scale_v1 *fractional_scale;
++    int buffer_width;                       // of the buffer attached last, also of a snapshot
++    int buffer_height;
+ };
+ 
+ void
+@@ -290,6 +294,8 @@ roundtrip(struct display *display);
+ int
+ picture_transform(struct display *display);
+ int
+-surface_transform(struct display *display);
++surface_transform(struct display *display, int transform);
++void
++set_window_source(struct display *display, struct window *window, int transform, int width, int height);
+ void
+ update_window_geometry(struct display *display);

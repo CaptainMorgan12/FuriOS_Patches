@@ -1,0 +1,106 @@
+Turn the surfaces when the output turns, not with Android's next frame
+
+The new size and buffer_transform waited for the next hwc_set. Until then the
+compositor showed the old window on the turned output, small and cut off.
+
+diff --git a/hwcomposer/hwcomposer.cpp b/hwcomposer/hwcomposer.cpp
+index f7109bd..a41de0b 100644
+--- a/hwcomposer/hwcomposer.cpp
++++ b/hwcomposer/hwcomposer.cpp
+@@ -986,6 +986,10 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+         for (auto it = pdev->windows.begin(); it != pdev->windows.end(); it++)
+             if (it->second)
+                 wl_surface_commit(it->second->surface);
++
++    // The output turned while this frame was made, see geometry_changed
++    if (pdev->display->needGeometry.exchange(false))
++        update_window_geometry(pdev->display);
+     wl_display_flush(pdev->display->display);
+ 
+ sync:
+@@ -1140,6 +1144,7 @@ static void* hwc_wayland_thread(void* data) {
+     int ret = 0;
+ 
+     setpriority(PRIO_PROCESS, 0, HAL_PRIORITY_URGENT_DISPLAY);
++    pdev->display->waylandThread = gettid();
+ 
+     while (ret != -1)
+         ret = wl_display_dispatch(pdev->display->display);
+diff --git a/hwcomposer/wayland-hwc.cpp b/hwcomposer/wayland-hwc.cpp
+index 466d7fc..90c406f 100644
+--- a/hwcomposer/wayland-hwc.cpp
++++ b/hwcomposer/wayland-hwc.cpp
+@@ -1615,19 +1615,30 @@ apply_output_layout(struct display *d)
+     if (d->width != old_w || d->height != old_h)
+         publish_display_size(d);
+ 
++    // First, the property can take a moment
++    geometry_changed(d);
++
+     // wl_output counts counter-clockwise, android.view.Surface.ROTATION_* clockwise
+     if (d->followTransform && changed)
+         property_set("andromeda.output_rotation", std::to_string((4 - (transform & 3)) & 3).c_str());
+-
+-    geometry_changed(d);
+ }
+ 
++// Call with layoutMutex held.
+ static void
+ geometry_changed(struct display *d)
+ {
+-    // Deferred to hwc_set: the event handlers also run on the SF thread, inside the roundtrips
+-    // of create_window, where hwc_set already holds windowsMutex.
++    // Until our surfaces cancel a new turn, phoc shows them turned the wrong way, so answer now. Not
++    // while hwc_set runs: a commit from here could land between its attach and its commit. The event
++    // handlers also run on the SF thread, inside the roundtrips of create_window, where hwc_set holds
++    // the (recursive) windowsMutex. In both cases hwc_set does it before it ends.
++    // Never wait for windowsMutex here: hwc_set takes it before layoutMutex.
+     d->needGeometry = true;
++    if (gettid() == d->waylandThread && d->windowsMutex.try_lock()) {
++        if (d->needGeometry.exchange(false))
++            update_window_geometry(d);
++        d->windowsMutex.unlock();
++        wl_display_flush(d->display);
++    }
+     run_async(d, [d] {
+         if (d->procs && d->procs->invalidate)
+             d->procs->invalidate(d->procs);
+@@ -1706,7 +1717,7 @@ static const struct zxdg_output_v1_listener xdg_output_listener = {
+     .description = [](void *, struct zxdg_output_v1 *, const char *) {},
+ };
+ 
+-// Called by hwc_set with windowsMutex held.
++// Call with windowsMutex held.
+ void
+ update_window_geometry(struct display *display)
+ {
+@@ -1732,6 +1743,8 @@ update_window_geometry(struct display *display)
+             wp_viewport_set_destination(window->viewport, display->xdg_logical_w, display->xdg_logical_h);
+             set_window_source(display, window, transform, display->xdg_logical_w, display->xdg_logical_h);
+             wl_surface_set_buffer_transform(window->surface, surface_transform(display, transform));
++            // wlroots repaints by itself only if the size changes, not for a half turn
++            wl_surface_damage_buffer(window->surface, 0, 0, window->buffer_width, window->buffer_height);
+             wl_surface_commit(window->surface);
+         }
+         // Only the window in front: phoc would bring any other one to the front
+diff --git a/hwcomposer/wayland-hwc.h b/hwcomposer/wayland-hwc.h
+index bef0cae..54cfa95 100644
+--- a/hwcomposer/wayland-hwc.h
++++ b/hwcomposer/wayland-hwc.h
+@@ -191,7 +191,7 @@ struct display {
+     std::atomic<int> pictureTransform{0};   // the one our surfaces cancel, see apply_output_layout
+     bool followTransform;                   // single surface mode only
+     bool invertBufferTransform;             // see surface_transform
+-    std::atomic<bool> needGeometry{false};  // consumed by hwc_set -> update_window_geometry
++    std::atomic<bool> needGeometry{false};  // consumed by whoever calls update_window_geometry
+ 
+     std::mutex layoutMutex;                 // output events, both threads dispatch them
+     std::mutex touchMutex;                  // touch FIFO, touch_id, touch_surfaces
+@@ -199,6 +199,7 @@ struct display {
+     std::condition_variable workCond;
+     std::list<std::function<void()>> work;  // run by hwc_worker_thread
+     std::atomic<int> scale120{0};           // exact output scale in 120ths, 0 if not announced
++    std::atomic<pid_t> waylandThread{0};    // the thread that runs hwc_wayland_thread
+ };
+ 
+ struct buffer {

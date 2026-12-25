@@ -1,0 +1,112 @@
+Fresh app switcher picture after Android's rotation animation
+
+phosh takes its picture about 70 ms after the turn, while Android still shows
+the old layout, and keeps it. Send the title of the window again with the first
+frame after the animation: phosh then takes a new picture.
+
+diff --git a/hwcomposer/hwcomposer.cpp b/hwcomposer/hwcomposer.cpp
+index a41de0b..0102103 100644
+--- a/hwcomposer/hwcomposer.cpp
++++ b/hwcomposer/hwcomposer.cpp
+@@ -38,6 +38,7 @@
+ #include <drm_fourcc.h>
+ #include <presentation-time-client-protocol.h>
+ #include <viewporter-client-protocol.h>
++#include <xdg-shell-client-protocol.h>
+ #include <gralloc_handle.h>
+ #include <cros_gralloc/cros_gralloc_handle.h>
+ 
+@@ -79,6 +80,7 @@ struct waydroid_hwc_composer_device_1 {
+     std::map<std::string, struct window *> windows;
+     struct window *calib_window;
+     std::string shown_tid;        // task of the app window drawn last, see RotationLayer in hwc_set
++    bool animated;                // the frame before belonged to Android's rotation animation
+ 
+     pthread_mutex_t vsync_lock;
+     bool vsync_callback_enabled; // protected by this->vsync_lock
+@@ -515,6 +517,8 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+     std::string blacklist_apps = std::string(property);
+     std::string single_layer_tid;
+     std::string single_layer_aid;
++    bool animating = false;
++    struct window *drawn = nullptr;
+ 
+     // The full Android screen is never shown, only app windows
+     if (active_apps == "Andromeda")
+@@ -609,12 +613,17 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+         }
+         // While Android turns, its old picture ("RotationLayer") hides the app, and SurfaceFlinger does
+         // not list hidden layers. The picture belongs to the window shown last; never open one for it.
++        // The old picture has faded out before the turn ends, "BackColorSurface" is there until then.
+         bool turning = false;
+-        if (!single_layer_tid.length() && !pdev->use_subsurface) {
+-            for (size_t l = 0; l < contents->numHwLayers; l++)
+-                turning |= layer_name_at(l).rfind("RotationLayer", 0) == 0;
++        for (size_t l = 0; l < contents->numHwLayers && !pdev->use_subsurface; l++) {
++            std::string layer_name = layer_name_at(l);
++            turning |= layer_name.rfind("RotationLayer", 0) == 0;
++            animating |= turning || layer_name.rfind("BackColorSurface", 0) == 0;
++        }
++        turning &= !single_layer_tid.length();
++        if (turning) {
+             auto it = pdev->windows.find(pdev->shown_tid);
+-            if (turning && it != pdev->windows.end() && it->second && it->second->isActive) {
++            if (it != pdev->windows.end() && it->second && it->second->isActive) {
+                 single_layer_tid = it->first;
+                 it->second->lastLayer = 0;
+                 it->second->last_layer_buffer = nullptr;
+@@ -939,6 +948,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+         close(fb_layer->acquireFenceFd);
+ 
+         wl_surface_commit(surface);
++        drawn = window;
+ 
+         if (window->snapshot_buffer) {
+             // Snapshot buffer should be detached by now, clean up
+@@ -990,6 +1000,15 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+     // The output turned while this frame was made, see geometry_changed
+     if (pdev->display->needGeometry.exchange(false))
+         update_window_geometry(pdev->display);
++
++    // phosh takes its picture for the app switcher right after the turn, and keeps it. It takes a new
++    // one when it gets the title again, so send that after the first picture that no longer moves.
++    if (animating) {
++        pdev->animated = true;
++    } else if (pdev->animated && drawn && drawn->xdg_toplevel) {
++        xdg_toplevel_set_title(drawn->xdg_toplevel, drawn->title.c_str());
++        pdev->animated = false;
++    }
+     wl_display_flush(pdev->display->display);
+ 
+ sync:
+diff --git a/hwcomposer/wayland-hwc.cpp b/hwcomposer/wayland-hwc.cpp
+index 90c406f..0d72737 100644
+--- a/hwcomposer/wayland-hwc.cpp
++++ b/hwcomposer/wayland-hwc.cpp
+@@ -674,11 +674,11 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+         }
+         const hidl_string appID_hidl(appID);
+         hidl_string appName_hidl(appID);
++        window->title = appID;
+         if (appID != "Andromeda" && display->task)
+             display->task->getAppName(appID_hidl, [&](const hidl_string &value)
+-                                      { xdg_toplevel_set_title(window->xdg_toplevel, value.c_str()); });
+-        else
+-            xdg_toplevel_set_title(window->xdg_toplevel, appID.c_str());
++                                      { window->title = value; });
++        xdg_toplevel_set_title(window->xdg_toplevel, window->title.c_str());
+ 
+         if (appID != "Andromeda")
+             appID = "android." + appID;
+diff --git a/hwcomposer/wayland-hwc.h b/hwcomposer/wayland-hwc.h
+index 54cfa95..319bdc3 100644
+--- a/hwcomposer/wayland-hwc.h
++++ b/hwcomposer/wayland-hwc.h
+@@ -245,6 +245,7 @@ struct window {
+     std::atomic<bool> configured{false};
+     std::atomic<bool> isFullscreen{false};
+     struct wp_fractional_scale_v1 *fractional_scale;
++    std::string title;
+     int buffer_width;                       // of the buffer attached last, also of a snapshot
+     int buffer_height;
+ };

@@ -1,0 +1,27 @@
+hwcomposer.andromeda.so is built from Waydroid's composer with the changes in ../patches.
+It contains code of these projects; licence texts are in LICENSES/ of the project.
+
+Waydroid composer and HIDL interfaces, Apache License 2.0:
+  Copyright (C) 2012 The Android Open Source Project
+  Copyright (C) 2021, 2022, 2025 The Waydroid Project
+Waydroid composer, Wayland part, MIT:
+  Copyright © 2010 Intel Corporation
+  Copyright © 2011 Benjamin Franzke
+  Copyright © 2014 Collabora Ltd.
+  Copyright © 2021, 2022 Waydroid Project
+Wayland protocols (android, xdg-output and others), MIT or similar:
+  Copyright © 2012 Collabora, Ltd., © 2017 Red Hat Inc. and others
+wayland (client library), MIT:
+  Copyright © 2008-2012 Kristian Høgsberg
+  Copyright © 2010-2012 Intel Corporation
+  Copyright © 2011 Benjamin Franzke
+  Copyright © 2012 Collabora, Ltd.
+libffi, MIT:
+  Copyright (c) 1996-2019 Anthony Green, Red Hat, Inc and others
+libxkbcommon, MIT and similar, full list in its LICENSE file
+(https://github.com/xkbcommon/libxkbcommon/blob/master/LICENSE):
+  Copyright © 2009-2012, 2016 Daniel Stone
+  Copyright © 2012 Ran Benita
+  Copyright © 2010, 2012 Intel Corporation
+  Copyright © 2008, 2009 Dan Nicholson
+  Copyright © 2010 Francisco Jerez and others

@@ -1,0 +1,18 @@
+ofono: Use the RSRP range for signalStrengthRange
+
+ofono-binder-plugin applies this range to the LTE RSRP. -113,-51 is the range
+of the GSM RSSI, on which a usable -106 dBm is only 11 percent.
+
+diff --git a/etc/ofono/binder.d/radio-interface-binder.conf b/etc/ofono/binder.d/radio-interface-binder.conf
+index 85953cf..318411a 100644
+--- a/etc/ofono/binder.d/radio-interface-binder.conf
++++ b/etc/ofono/binder.d/radio-interface-binder.conf
+@@ -5,7 +5,7 @@ mmsDataProfileId=1001
+ emptyPinQuery=false
+ 3GLTEHandover = false
+ MaxNonDataMode = none
+-signalStrengthRange=-113,-51
++signalStrengthRange=-130,-90
+ 
+ [slot1]
+ path = /ril_0

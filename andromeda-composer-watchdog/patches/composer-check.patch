@@ -1,0 +1,44 @@
+statechange_server: Let the composer check work
+
+"2>/dev/null", "|" and "grep" were passed to lshal as arguments, without a
+shell. The check therefore never found the composer and killed it at every
+start. Run the pipe in a shell, and repeat the check a few times: init starts
+a crashed composer again after 5 seconds, just when a single check looks.
+
+diff --git a/tools/actions/statechange_server.py b/tools/actions/statechange_server.py
+index ba53b79..4214704 100644
+--- a/tools/actions/statechange_server.py
++++ b/tools/actions/statechange_server.py
+@@ -273,15 +273,25 @@ class StateChangeInterface(dbus.service.Object):
+                     continue
+ 
+                 if new_state and new_state != initial_state and new_state == "running":
+-                    time.sleep(5)
+-                    command = ["lxc-attach", "-P", tools.config.defaults["lxc"], "-n", "andromeda", "--clear-env", "--", "lshal", "-i", "2>/dev/null", "|", "grep", "vendor.waydroid.display@1.0::IWaydroidDisplay/default"]
++                    container_pid = helpers.lxc.network_container_pid()
++                    command = ["lxc-attach", "-P", tools.config.defaults["lxc"], "-n", "andromeda", "--clear-env", "--", "/system/bin/sh", "-c", "lshal -i 2>/dev/null | grep -F vendor.waydroid.display@1.0::IWaydroidDisplay/default"]
+                     result = ''
+ 
+-                    current_process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+-                    if current_process and current_process.stdout:
+-                        result = current_process.stdout.readline().strip()
+-                    else:
+-                        logging.error(f"Failed to get andromeda display: Process or stdout is None")
++                    # init respawns a crashed composer 5s after its last start, a single check could hit a fresh one
++                    for delay in (5, 3, 3, 3, 3):
++                        time.sleep(delay)
++                        if (self.stop_monitoring or not running or not self.is_rootfs_mounted() or
++                                helpers.lxc.network_container_pid() != container_pid):
++                            return
++
++                        current_process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
++                        if current_process and current_process.stdout:
++                            result = current_process.stdout.readline().strip()
++                        else:
++                            logging.error(f"Failed to get andromeda display: Process or stdout is None")
++
++                        if result == 'vendor.waydroid.display@1.0::IWaydroidDisplay/default':
++                            break
+ 
+                     if result and result == 'vendor.waydroid.display@1.0::IWaydroidDisplay/default':
+                         logging.info("vendor.hwcomposer-2-1 is up with all interfaces")

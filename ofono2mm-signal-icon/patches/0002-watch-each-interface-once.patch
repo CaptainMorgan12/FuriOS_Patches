@@ -1,0 +1,54 @@
+Watch each oFono interface once
+
+init() runs again every few seconds while there is no network, and added
+another handler each time. Every change was then handled many times over, later
+and later the longer the phone had no coverage.
+
+diff --git a/ofono2mm/dbus_interface_properties.py b/ofono2mm/dbus_interface_properties.py
+index 51fd140..d81aaa7 100644
+--- a/ofono2mm/dbus_interface_properties.py
++++ b/ofono2mm/dbus_interface_properties.py
+@@ -21,6 +21,7 @@ class DBusInterfaceProperties:
+             self.verbose = verbose
+             self.props: Dict[str, Variant] = {}
+             self.watchers: Dict[str, List[Callable]] = {}
++            self.subscribed = False
+ 
+         async def init(self, skip_props=False):
+             if skip_props:
+@@ -30,8 +31,11 @@ class DBusInterfaceProperties:
+             # So we'll cut it some slack
+             while retries_left > 0:
+                 try:
+-                    # Watch for property changes to update the internal dict
+-                    self.ofono_proxy[self.interface].on_property_changed(self._on_property_changed)
++                    # Watch for property changes to update the internal dict. Only once: this
++                    # runs again every few seconds for as long as there is no network.
++                    if not self.subscribed:
++                        self.ofono_proxy[self.interface].on_property_changed(self._on_property_changed)
++                        self.subscribed = True
+                     self.props = await self.ofono_proxy[self.interface].call_get_properties()
+                     return
+                 except Exception as e:
+diff --git a/ofono2mm/mm_modem.py b/ofono2mm/mm_modem.py
+index 7ec2ec0..33dcf04 100644
+--- a/ofono2mm/mm_modem.py
++++ b/ofono2mm/mm_modem.py
+@@ -44,6 +44,7 @@ class MMModemInterface(ServiceInterface):
+         self.verbose = verbose
+         self.ofono_modem = self.ofono_proxy['org.ofono.Modem']
+         self.ofono_interfaces = {}
++        self.watched_interfaces = set()
+         self.ofono_interface_props = DBusInterfaceProperties(self.ofono_proxy, verbose)
+         self.mm_cell_type = 0 # on runtime unknown MM_CELL_TYPE_UNKNOWN
+         self.mm_sim_interface = None
+@@ -182,7 +183,8 @@ class MMModemInterface(ServiceInterface):
+         if self.mm_modem_signal_interface:
+             self.mm_modem_signal_interface.ofono_interface_props = self.ofono_interface_props
+ 
+-        if iface not in self.interfaces_without_props:
++        if iface not in self.interfaces_without_props and iface not in self.watched_interfaces:
++            self.watched_interfaces.add(iface)
+             self.ofono_interface_props[iface].on('*', self.ofono_interface_changed(iface))
+ 
+         if self.mm_modem3gpp_interface:

@@ -1,0 +1,390 @@
+Announce each modem once, when it is complete
+
+ofono2mm released and requested its bus name twice while it set up a modem, so
+that clients look again. A client whose two requests overlap gets a second
+Modem proxy from GLib and keeps the first, dead one: phosh then shows no signal
+until the modem is removed and added again. Take the name once, when every
+modem is complete, and send InterfacesAdded and InterfacesRemoved from the
+path of the object manager, where clients listen.
+
+diff --git a/main.py b/main.py
+index 439bd1a..6935bcb 100755
+--- a/main.py
++++ b/main.py
+@@ -13,6 +13,7 @@ from dbus_fast import DBusError, BusType, Variant
+ 
+ from ofono2mm import MMModemInterface, Ofono, DBus
+ from ofono2mm.logging import ofono2mm_print
++from ofono2mm.object_manager import ModemObjectManager
+ from typing import Dict
+ 
+ def get_version():
+@@ -28,6 +29,9 @@ class MMInterface(ServiceInterface):
+         self.ofono_client: Ofono = Ofono(bus)
+         self.dbus_client: DBus = DBus(bus)
+         self.modems: Dict[str, MMModemInterface] = {}
++        self.object_manager = ModemObjectManager(bus, '/org/freedesktop/ModemManager1', verbose)
++        self.exporting = 0
++        self.export_lock = asyncio.Lock()
+         self.loop.create_task(self.check_ofono_presence())
+ 
+     @dbus_property(access=PropertyAccess.READ)
+@@ -61,18 +65,38 @@ class MMInterface(ServiceInterface):
+         self.ofono_manager_interface = self.ofono_client["ofono"]["/"]["org.ofono.Manager"]
+         self.ofono_manager_interface.on_modem_added(self.ofono_modem_added)
+         self.ofono_manager_interface.on_modem_removed(self.ofono_modem_removed)
+-        self.loop.create_task(self.find_ofono_modems())
++        self.loop.create_task(self.find_and_announce_modems())
+ 
+     def ofono_removed(self):
+         ofono2mm_print("oFono removed", self.verbose)
+         self.ofono_manager_interface = None
+ 
+-        for _path, modem in self.modems.items():
++        for path, modem in self.modems.items():
++            self.object_manager.withdraw(modem.mm_interface_objects[0])
+             modem.unexport_mm_interface_objects()
+         self.modems.clear()
+ 
+         self.loop.create_task(self.bus.release_name('org.freedesktop.ModemManager1'))
+ 
++    async def find_and_announce_modems(self):
++        try:
++            await self.find_ofono_modems()
++        finally:
++            await self.request_name()
++
++    async def request_name(self):
++        """
++        Clients look for modems when the name appears. Take it only when every
++        modem is complete, and keep it: see ModemObjectManager.
++        """
++        if self.exporting or not self.ofono_manager_interface:
++            return
++
++        try:
++            await self.bus.request_name('org.freedesktop.ModemManager1')
++        except Exception as e:
++            ofono2mm_print(f"Failed to request org.freedesktop.ModemManager1 bus name: {e}", self.verbose)
++
+     async def find_ofono_modems(self, retry_counter=5):
+         ofono2mm_print("Finding oFono modems", self.verbose)
+ 
+@@ -150,10 +174,14 @@ class MMInterface(ServiceInterface):
+         ofono2mm_print(f"oFono modem added at path {path} and properties {mprops}", self.verbose)
+ 
+         try:
+-            self.loop.create_task(self.export_new_modem(path, mprops))
++            self.loop.create_task(self.export_and_announce_modem(path, mprops))
+         except Exception as e:
+             ofono2mm_print(f"Failed to create task for modem {path}: {e}", self.verbose)
+ 
++    async def export_and_announce_modem(self, path, mprops):
++        await self.export_new_modem(path, mprops)
++        await self.request_name()
++
+     async def export_new_modem(self, path, mprops):
+         if not '/ril_' in path:
+             # This can happen when, for example, a phone is paired over Bluetooth -- even if the phone isn't connected!
+@@ -164,36 +192,62 @@ class MMInterface(ServiceInterface):
+ 
+         ofono2mm_print(f"Processing modem {path} with properties {mprops}", self.verbose)
+ 
+-        if path in self.modems:
+-            ofono2mm_print(f"Modem {path} already exists. Not sure why we're here.", self.verbose)
+-            return
++        self.exporting += 1
++        try:
++            # A modem can vanish and return while it is still being prepared
++            async with self.export_lock:
++                if path in self.modems:
++                    ofono2mm_print(f"Modem {path} already exists. Not sure why we're here.", self.verbose)
++                    return
++
++                await self.export_complete_modem(path)
++        finally:
++            self.exporting -= 1
+ 
++    async def export_complete_modem(self, path):
+         index = int(path.split('_')[-1])
+ 
+         mm_modem_interface = MMModemInterface(self.loop, index, self.bus, self.ofono_client, path, self.verbose)
+-        promises = [mm_modem_interface.init_mm_sim_interface(),
+-                    mm_modem_interface.init_mm_3gpp_interface(),
+-                    mm_modem_interface.init_mm_3gpp_ussd_interface(),
+-                    mm_modem_interface.init_mm_3gpp_profile_manager_interface(),
+-                    mm_modem_interface.init_mm_messaging_interface(),
+-                    mm_modem_interface.init_mm_simple_interface(),
+-                    mm_modem_interface.init_mm_firmware_interface(),
+-                    mm_modem_interface.init_mm_time_interface(),
+-                    mm_modem_interface.init_mm_cdma_interface(),
+-                    mm_modem_interface.init_mm_sar_interface(),
+-                    mm_modem_interface.init_mm_oma_interface(),
+-                    mm_modem_interface.init_mm_signal_interface(),
+-                    mm_modem_interface.init_mm_location_interface(),
+-                    mm_modem_interface.init_mm_voice_interface(),
+-                    mm_modem_interface.init_mm_cell_broadcast_interface()]
+-
+-        await asyncio.gather(*promises)
+-
+-
+         self.modems[path] = mm_modem_interface
++        complete = False
++
++        def still_there():
++            return self.modems.get(path) is mm_modem_interface
+ 
+-        mm_modem_simple = mm_modem_interface.get_mm_modem_simple_interface()
+-        self.loop.create_task(self.simple_set_apn(mm_modem_simple))
++        try:
++            promises = [mm_modem_interface.init_mm_sim_interface(),
++                        mm_modem_interface.init_mm_3gpp_interface(),
++                        mm_modem_interface.init_mm_3gpp_ussd_interface(),
++                        mm_modem_interface.init_mm_3gpp_profile_manager_interface(),
++                        mm_modem_interface.init_mm_messaging_interface(),
++                        mm_modem_interface.init_mm_simple_interface(),
++                        mm_modem_interface.init_mm_firmware_interface(),
++                        mm_modem_interface.init_mm_time_interface(),
++                        mm_modem_interface.init_mm_cdma_interface(),
++                        mm_modem_interface.init_mm_sar_interface(),
++                        mm_modem_interface.init_mm_oma_interface(),
++                        mm_modem_interface.init_mm_signal_interface(),
++                        mm_modem_interface.init_mm_location_interface(),
++                        mm_modem_interface.init_mm_voice_interface(),
++                        mm_modem_interface.init_mm_cell_broadcast_interface()]
++
++            await asyncio.gather(*promises)
++
++            if still_there():
++                mm_modem_simple = mm_modem_interface.get_mm_modem_simple_interface()
++                self.loop.create_task(self.simple_set_apn(mm_modem_simple))
++
++            await asyncio.wait([mm_modem_interface.ready])
++
++            if still_there():
++                await self.object_manager.publish(mm_modem_interface.mm_interface_objects[0],
++                                                  mm_modem_interface.get_mm_interfaces(), still_there)
++                complete = still_there()
++        finally:
++            if not complete:
++                if still_there():
++                    self.modems.pop(path)
++                mm_modem_interface.unexport_mm_interface_objects()
+ 
+     async def simple_set_apn(self, mm_modem_simple):
+         ofono2mm_print("Setting APN in Network Manager", self.verbose)
+@@ -209,6 +263,7 @@ class MMInterface(ServiceInterface):
+         ofono2mm_print(f"oFono modem removed at path {path}", self.verbose)
+ 
+         if path in self.modems:
++            self.object_manager.withdraw(self.modems[path].mm_interface_objects[0])
+             self.modems[path].unexport_mm_interface_objects()
+             self.modems.pop(path)
+ 
+@@ -264,12 +319,6 @@ async def main():
+ 
+     bus.export('/org/freedesktop/ModemManager1', mm_manager_interface)
+ 
+-    try:
+-        await bus.request_name('org.freedesktop.ModemManager1')
+-    except Exception as e:
+-        ofono2mm_print(f"Failed to request org.freedesktop.ModemManager1 bus name: {e}", verbose)
+-        return
+-
+     try:
+         await bus.wait_for_disconnect()
+     except Exception as e:
+diff --git a/ofono2mm/mm_modem.py b/ofono2mm/mm_modem.py
+index 3b222d2..7ec2ec0 100644
+--- a/ofono2mm/mm_modem.py
++++ b/ofono2mm/mm_modem.py
+@@ -135,7 +135,7 @@ class MMModemInterface(ServiceInterface):
+ 
+         self.bus.export(f'/org/freedesktop/ModemManager1/Modem/{index}', self)
+ 
+-        self.loop.create_task(self.init_ofono_interfaces())
++        self.ready = self.loop.create_task(self.init_ofono_interfaces())
+         self.ofono_modem.on_property_changed(self.ofono_changed)
+ 
+     async def init_ofono_interfaces(self):
+@@ -150,8 +150,6 @@ class MMModemInterface(ServiceInterface):
+         await self.set_props()
+         self.loop.create_task(self.init_connection_manager())
+ 
+-        await self.release_request_modemmanager()
+-
+     async def add_ofono_interface(self, iface):
+         if iface not in self.used_interfaces:
+             ofono2mm_print(f"Interface is {iface} which is unused, skipping", self.verbose)
+@@ -194,6 +192,10 @@ class MMModemInterface(ServiceInterface):
+         if self.mm_modem_signal_interface and iface == "org.ofono.NetworkMonitor":
+             await self.mm_modem_signal_interface.set_props()
+ 
++        # oFono sends no signal for values it already had when the interface appeared
++        if self.ready.done():
++            await self.set_props()
++
+         if iface == "org.ofono.FuriLabs.AT":
+             self.loop.create_task(self._restore_saved_bands())
+ 
+@@ -420,6 +422,23 @@ class MMModemInterface(ServiceInterface):
+         except Exception as e:
+             ofono2mm_print(f"Failed to unexport object at path /org/freedesktop/ModemManager1/Modem/{self.index}: {e}", self.verbose)
+ 
++    def get_mm_interfaces(self):
++        return [self,
++                self.mm_modem3gpp_interface,
++                self.mm_modem3gpp_ussd_interface,
++                self.mm_modem3gpp_profile_manager_interface,
++                self.mm_modem_messaging_interface,
++                self.mm_modem_simple_interface,
++                self.mm_modem_firmware_interface,
++                self.mm_modem_time_interface,
++                self.mm_modem_cdma_interface,
++                self.mm_modem_sar_interface,
++                self.mm_modem_oma_interface,
++                self.mm_modem_signal_interface,
++                self.mm_modem_location_interface,
++                self.mm_modem_voice_interface,
++                self.mm_modem_cell_broadcast_interface]
++
+     def get_mm_modem_simple_interface(self):
+         return self.mm_modem_simple_interface
+ 
+@@ -691,31 +710,6 @@ class MMModemInterface(ServiceInterface):
+ 
+         await asyncio.gather(*promises)
+ 
+-        await self.release_request_modemmanager()
+-
+-    async def release_request_modemmanager(self):
+-        ofono2mm_print("Releasing and requesting the bus name", self.verbose)
+-
+-        if hasattr(self, '_releasing'):
+-            ofono2mm_print("Failed to release and request, operation already in progress", self.verbose)
+-            return
+-        self._releasing = True
+-
+-        # Release and request the name so other apps realize we're here.
+-        # TODO: this feels like it shouldn't be necessary. We are signaling InterfacesAdded, so... why?
+-
+-        try:
+-            await self.bus.release_name('org.freedesktop.ModemManager1')
+-        except Exception as e:
+-            ofono2mm_print(f"Failed to release name: {e}", self.verbose)
+-
+-        try:
+-            await self.bus.request_name('org.freedesktop.ModemManager1')
+-        except Exception as e:
+-            ofono2mm_print(f"Failed to request name: {e}", self.verbose)
+-
+-        delattr(self, '_releasing')
+-
+     async def set_props(self):
+         ofono2mm_print("Setting properties", self.verbose)
+ 
+@@ -730,7 +724,6 @@ class MMModemInterface(ServiceInterface):
+                     try:
+                         await self.ofono_proxy['org.ofono.Modem'].call_set_property('Online', Variant('b', True))
+                         self.was_powered = True
+-                        await self.release_request_modemmanager()
+                     except Exception as e:
+                         # Might happen in airplane mode although powered should be false. Just coverin' our bases.
+                         ofono2mm_print(f"Failed to set Online to True: {e}", self.verbose)
+diff --git a/ofono2mm/object_manager.py b/ofono2mm/object_manager.py
+new file mode 100644
+index 0000000..74447d7
+--- /dev/null
++++ b/ofono2mm/object_manager.py
+@@ -0,0 +1,91 @@
++import asyncio
++
++from inspect import isawaitable
++
++from dbus_fast import Message, MessageType, Variant
++
++from ofono2mm.logging import ofono2mm_print
++
++INTERFACE = 'org.freedesktop.DBus.ObjectManager'
++
++class ModemObjectManager:
++    """
++    Tells clients about modems the way ModemManager does.
++
++    dbus-fast sends InterfacesAdded and InterfacesRemoved from the path of the
++    object itself, where no client listens, and lists SIMs and bearers as if they
++    were modems. Clients based on GLib also keep an outdated Modem interface when
++    they learn about the same modem twice in quick succession. So each modem is
++    announced once, complete, and from the right path.
++    """
++
++    def __init__(self, bus, path, verbose=False):
++        self.bus = bus
++        self.path = path
++        self.verbose = verbose
++        self.objects = {}
++        self.bus.add_message_handler(self.handle_message)
++
++    async def publish(self, path, interfaces, still_valid):
++        slow = await self.read_slow_properties(interfaces)
++        if not still_valid():
++            return
++        # Nothing may be awaited from here on: a client must get the modem either
++        # from this signal or from GetManagedObjects, and with current values.
++        ofono2mm_print(f"Announcing {path}", self.verbose)
++        self.objects[path] = interfaces
++        self.send_signal('InterfacesAdded', 'oa{sa{sv}}', [path, self.read(interfaces, slow)])
++
++    def withdraw(self, path):
++        interfaces = self.objects.pop(path, None)
++        if interfaces is not None:
++            ofono2mm_print(f"Withdrawing {path}", self.verbose)
++            self.send_signal('InterfacesRemoved', 'oas', [path, [i.name for i in interfaces]])
++
++    def send_signal(self, member, signature, body):
++        self.bus.send(Message.new_signal(self.path, INTERFACE, member, signature, body))
++
++    def handle_message(self, msg):
++        if (msg.message_type == MessageType.METHOD_CALL and msg.path == self.path
++                and msg.interface == INTERFACE and msg.member == 'GetManagedObjects'):
++            asyncio.create_task(self.get_managed_objects(msg))
++            return True
++        return None
++
++    async def get_managed_objects(self, msg):
++        objects = dict(self.objects)
++        slow = {}
++        for interfaces in objects.values():
++            slow.update(await self.read_slow_properties(interfaces))
++        # Nothing may be awaited from here on, see publish()
++        result = {path: self.read(interfaces, slow) for path, interfaces in objects.items()
++                  if self.objects.get(path) is interfaces}
++        self.bus.send(Message.new_method_return(msg, 'a{oa{sa{sv}}}', [result]))
++
++    async def read_slow_properties(self, interfaces):
++        """Properties that ask the modem. Everything else can be read at once."""
++        slow = {}
++        for interface in interfaces:
++            for prop in interface.introspect().properties:
++                try:
++                    value = getattr(interface, prop.name)
++                    if isawaitable(value):
++                        slow[(interface, prop.name)] = await value
++                except Exception as e:
++                    ofono2mm_print(f"Failed to read {interface.name}.{prop.name}: {e}", self.verbose)
++                    slow[(interface, prop.name)] = None
++        return slow
++
++    def read(self, interfaces, slow):
++        result = {}
++        for interface in interfaces:
++            props = result[interface.name] = {}
++            for prop in interface.introspect().properties:
++                key = (interface, prop.name)
++                try:
++                    value = slow[key] if key in slow else getattr(interface, prop.name)
++                    if value is not None:
++                        props[prop.name] = Variant(prop.signature, value)
++                except Exception as e:
++                    ofono2mm_print(f"Leaving out {interface.name}.{prop.name}: {e}", self.verbose)
++        return result

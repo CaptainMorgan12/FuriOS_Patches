@@ -1,0 +1,1400 @@
+Follow the rotation of the output
+
+Android's display stays at the size of the panel. The surfaces cancel the
+output transform with wl_surface.set_buffer_transform, and the property
+andromeda.output_rotation tells Android how far to turn its own picture. Touch
+is sent in panel coordinates. The logical size comes from xdg-output. Only the
+Android window in front asks for fullscreen. phoc before 0.50 applies
+buffer_transform the wrong way round (fixed upstream in cbec6231), hence
+persist.andromeda.invert_buffer_transform, default true.
+
+diff --git a/hwcomposer/Android.bp b/hwcomposer/Android.bp
+index df9517d..94818b4 100644
+--- a/hwcomposer/Android.bp
++++ b/hwcomposer/Android.bp
+@@ -65,8 +65,10 @@ cc_library_shared {
+         "-Wall",
+         "-Werror",
+     ],
+-    generated_sources: ["andromeda_wayland_android_client_protocol_sources"],
+-    generated_headers: ["andromeda_wayland_android_client_protocol_headers"],
++    generated_sources: ["andromeda_wayland_android_client_protocol_sources",
++                        "xdg_output_client_protocol_sources"],
++    generated_headers: ["andromeda_wayland_android_client_protocol_headers",
++                        "xdg_output_client_protocol_headers"],
+ }
+ 
+ // Generate wayland-android protocol source file
+@@ -85,3 +87,22 @@ genrule {
+     cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
+     out: ["wayland-android-client-protocol.h"],
+ }
++
++// xdg-output-unstable-v1 protocol, the XML is from wayland-protocols.
++// Same rules as for wayland-android.xml above.
++// Generate xdg-output protocol source file
++genrule {
++    name: "xdg_output_client_protocol_sources",
++    srcs: ["xdg-output-unstable-v1.xml"],
++    tools: ["wayland_scanner"],
++    cmd: "$(location wayland_scanner) code < $(in) > $(out)",
++    out: ["xdg-output-unstable-v1-client-protocol.c"],
++}
++// Generate xdg-output protocol header file
++genrule {
++    name: "xdg_output_client_protocol_headers",
++    srcs: ["xdg-output-unstable-v1.xml"],
++    tools: ["wayland_scanner"],
++    cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
++    out: ["xdg-output-unstable-v1-client-protocol.h"],
++}
+diff --git a/hwcomposer/AndromedaClipboard.cpp b/hwcomposer/AndromedaClipboard.cpp
+index 4a7b6e1..e08d4d6 100644
+--- a/hwcomposer/AndromedaClipboard.cpp
++++ b/hwcomposer/AndromedaClipboard.cpp
+@@ -75,7 +75,7 @@ static void read_selection(struct display *display, struct wl_data_offer *offer,
+      * We need to make sure our request is sent to the compositor, otherwise the source client won’t send any data.
+      * The blocking read calls stall the Wayland event loop.
+      */
+-    wl_display_roundtrip(display->display);
++    roundtrip(display);
+ 
+     // Read the clipboard contents
+     display->clipboard.clear();
+diff --git a/hwcomposer/egl-tools.cpp b/hwcomposer/egl-tools.cpp
+index 69d95dd..bd0721b 100644
+--- a/hwcomposer/egl-tools.cpp
++++ b/hwcomposer/egl-tools.cpp
+@@ -79,7 +79,7 @@ void egl_init(struct display* display) {
+     EGLContext ctx = eglCreateContext(display->egl_dpy, config,  EGL_NO_CONTEXT, context_attrs);
+     ALOGI("eglCreateContext: %s", eglStrError(eglGetError()));
+ 
+-    EGLint pbuf_attrs[] = { EGL_WIDTH, EGLint(display->width * display->scale), EGL_HEIGHT, EGLint(display->height * display->scale), EGL_NONE };
++    EGLint pbuf_attrs[] = { EGL_WIDTH, display->width, EGL_HEIGHT, display->height, EGL_NONE };
+     EGLSurface pbuf = eglCreatePbufferSurface(display->egl_dpy, config, pbuf_attrs);
+     ALOGI("eglCreatePbufferSurface: %s", eglStrError(eglGetError()));
+ 
+diff --git a/hwcomposer/hwcomposer.cpp b/hwcomposer/hwcomposer.cpp
+index b3dee2f..d02e2f4 100644
+--- a/hwcomposer/hwcomposer.cpp
++++ b/hwcomposer/hwcomposer.cpp
+@@ -73,6 +73,7 @@ struct waydroid_hwc_composer_device_1 {
+     pthread_t clipboard_service_thread; // constant after init
+     pthread_t window_service_thread; // constant after init
+     pthread_t egl_worker_thread;  // constant after init
++    pthread_t worker_thread;      // constant after init
+     int32_t vsync_period_ns;      // constant after init
+     struct display *display;      // constant after init
+     std::map<std::string, struct window *> windows;
+@@ -269,9 +270,20 @@ static void setup_viewport_source(wp_viewport *viewport, hwc_rect_t crop, uint32
+ 
+ static void setup_viewport_destination(wp_viewport *viewport, hwc_rect_t frame, struct display *display)
+ {
+-    wp_viewport_set_destination(viewport,
+-            fmax(1, ceil((frame.right - frame.left) / display->scale)),
+-            fmax(1, ceil((frame.bottom - frame.top) / display->scale)));
++    // One scale per axis. With the display bound to the panel mode, frame_w / scale_x is
++    // exactly the logical width (720/1.74334 = 413.0, 1600/1.74292 = 918.0), so the full-panel
++    // destination equals the logical output and phoc maps the buffer 1:1 onto the panel.
++    // Without a second scale use the first one for both axes, never 1.0: that would
++    // misplace the y axis when scale is valid but scale_y is not.
++    //
++    double sx = display->scale   > 0 ? display->scale   : 1.0;
++    double sy = display->scale_y > 0 ? display->scale_y : sx;
++    // The rounding guards against 413.0000001. Turned surfaces have width and height swapped.
++    int width = fmax(1, ceil((frame.right - frame.left) / sx - 1e-6));
++    int height = fmax(1, ceil((frame.bottom - frame.top) / sy - 1e-6));
++    if (picture_transform(display) & 1)
++        std::swap(width, height);
++    wp_viewport_set_destination(viewport, width, height);
+ }
+ 
+ static struct wl_surface *get_surface(struct waydroid_hwc_composer_device_1 *pdev, hwc_layer_1_t *layer, struct window *window, bool multi)
+@@ -281,8 +293,10 @@ static struct wl_surface *get_surface(struct waydroid_hwc_composer_device_1 *pde
+         pdev->display->layers[window->surface] = {
+             .x = layer->displayFrame.left,
+             .y = layer->displayFrame.top };
+-        if (!multi && pdev->display->scale != 1 && pdev->display->viewporter && !window->viewport) {
+-            window->viewport = wp_viewporter_get_viewport(pdev->display->viewporter, window->surface);
++        if (pdev->display->viewporter &&
++            (window->viewport || pdev->display->scale != 1 || pdev->display->scale_y != 1)) {
++            if (!window->viewport)
++                window->viewport = wp_viewporter_get_viewport(pdev->display->viewporter, window->surface);
+             setup_viewport_destination(window->viewport, layer->displayFrame, pdev->display);
+         }
+         return window->surface;
+@@ -507,6 +521,8 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+     }
+ 
+     std::scoped_lock lock(pdev->display->windowsMutex);
++    if (pdev->display->needGeometry.exchange(false))
++        update_window_geometry(pdev->display);
+     if (active_apps == "none") {
+         // Clear all open windows
+         for (auto it = pdev->windows.begin(); it != pdev->windows.end(); it++) {
+@@ -873,6 +889,8 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+                 wl_surface_set_buffer_transform(surface, WL_OUTPUT_TRANSFORM_NORMAL);
+                 break;
+         }
++        if (pdev->display->followTransform)
++            wl_surface_set_buffer_transform(surface, surface_transform(pdev->display));
+ 
+         struct wp_presentation *pres = window->display->presentation;
+         if (pres) {
+@@ -923,7 +941,7 @@ static int hwc_set(struct hwc_composer_device_1* dev,size_t numDisplays,
+     if (!pdev->multi_windows && single_layer_tid.length() && active_apps != "Andromeda") {
+         for (auto const& [layer_tid, window] : pdev->windows) {
+             // Replace inactive app window buffer with snapshot in staged mode
+-            if (layer_tid != single_layer_tid && !window->snapshot_buffer) {
++            if (window->isActive && layer_tid != single_layer_tid && !window->snapshot_buffer) {
+                 pdev->display->egl_work_queue.push_back(std::bind(snapshot_inactive_app_window, pdev->display, window));
+             }
+         }
+@@ -1017,27 +1035,21 @@ static int32_t hwc_attribute(struct waydroid_hwc_composer_device_1* pdev,
+         case HWC_DISPLAY_VSYNC_PERIOD:
+             return pdev->vsync_period_ns;
+         case HWC_DISPLAY_WIDTH: {
+-            int width;
+-            if (property_get("andromeda.display_width_override", property, nullptr) > 0)
+-                width = atoi(property);
+-            else {
+-                width = floor(pdev->display->width * pdev->display->scale);
+-                if (property_get("persist.andromeda.width_padding", property, nullptr) > 0)
+-                    width -= atoi(property);
+-            }
++            // display->width is already the size of the panel. The stock composer returns
++            // andromeda.display_*_override here if it is set, which pins the display to
++            // 826x1742, and otherwise multiplies by the scale. Neither is done any more:
++            // SurfaceFlinger sees exactly 720x1600.
++            int width = pdev->display->width;
++            if (property_get("persist.andromeda.width_padding", property, nullptr) > 0)
++                width -= atoi(property);
+             std::string width_str = std::to_string(width);
+             property_set("andromeda.display_width", width_str.c_str());
+             return width;
+         }
+         case HWC_DISPLAY_HEIGHT: {
+-            int height;
+-            if (property_get("andromeda.display_height_override", property, nullptr) > 0)
+-                height = atoi(property);
+-            else {
+-                height = floor(pdev->display->height * pdev->display->scale);
+-                if (property_get("persist.andromeda.height_padding", property, nullptr) > 0)
+-                    height -= atoi(property);
+-            }
++            int height = pdev->display->height;
++            if (property_get("persist.andromeda.height_padding", property, nullptr) > 0)
++                height -= atoi(property);
+             std::string height_str = std::to_string(height);
+             property_set("andromeda.display_height", height_str.c_str());
+             return height;
+@@ -1106,6 +1118,23 @@ static void* hwc_wayland_thread(void* data) {
+     return NULL;
+ }
+ 
++// Calls that wait for SurfaceFlinger or system_server. Runs them with no lock held and never
++// from inside hwc_set, where SurfaceFlinger's main thread is waiting for us.
++static void* hwc_worker_thread(void* data) {
++    struct display *display = (struct display *)data;
++    std::unique_lock<std::mutex> lock(display->workMutex);
++
++    while (true) {
++        display->workCond.wait(lock, [display] { return !display->work.empty(); });
++        std::function<void()> fn = std::move(display->work.front());
++        display->work.pop_front();
++        lock.unlock();
++        fn();
++        lock.lock();
++    }
++    return NULL;
++}
++
+ static void* hwc_extension_thread(void* data) {
+     struct waydroid_hwc_composer_device_1* pdev = (struct waydroid_hwc_composer_device_1*)data;
+     sp<IWaydroidDisplay> waydroidDisplay;
+@@ -1187,6 +1216,7 @@ static void hwc_register_procs(struct hwc_composer_device_1* dev,
+                                hwc_procs_t const* procs) {
+     struct waydroid_hwc_composer_device_1* pdev = (struct waydroid_hwc_composer_device_1*)dev;
+     pdev->procs = procs;
++    pdev->display->procs = procs;   // as in upstream 40c54a5
+ }
+ 
+ static int hwc_open(const struct hw_module_t* module, const char* name,
+@@ -1204,6 +1234,9 @@ static int hwc_open(const struct hw_module_t* module, const char* name,
+         return -ENOMEM;
+     }
+ 
++    // The input pipes lose their reader when EventHub closes a device
++    signal(SIGPIPE, SIG_IGN);
++
+     pdev->base.common.tag = HARDWARE_DEVICE_TAG;
+     pdev->base.common.version = HWC_DEVICE_API_VERSION_1_1;
+     pdev->base.common.module = const_cast<hw_module_t *>(module);
+@@ -1244,6 +1277,11 @@ static int hwc_open(const struct hw_module_t* module, const char* name,
+     pthread_mutex_init(&pdev->vsync_lock, NULL);
+     pdev->vsync_callback_enabled = true;
+ 
++    // The first output events came before this was known. No window exists yet.
++    pdev->display->followTransform = !pdev->use_subsurface;
++    pdev->display->invertBufferTransform = property_get_bool("persist.andromeda.invert_buffer_transform", true);
++    property_set("andromeda.output_rotation", std::to_string((4 - (picture_transform(pdev->display) & 3)) & 3).c_str());
++
+     // Initialize width and height with user-provided overrides if any
+     choose_width_height(pdev->display, 0, 0);
+ 
+@@ -1289,6 +1327,11 @@ static int hwc_open(const struct hw_module_t* module, const char* name,
+         ALOGE("waydroid_hw_composer could not start wayland_thread\n");
+     }
+ 
++    ret = pthread_create(&pdev->worker_thread, NULL, hwc_worker_thread, pdev->display);
++    if (ret) {
++        ALOGE("waydroid_hw_composer could not start worker_thread");
++    }
++
+     ret = pthread_create (&pdev->extension_thread, NULL, hwc_extension_thread, pdev);
+     if (ret) {
+         ALOGE("waydroid_hw_composer could not start extension_thread\n");
+diff --git a/hwcomposer/wayland-hwc.cpp b/hwcomposer/wayland-hwc.cpp
+index b3a1fa0..f6a5bdc 100644
+--- a/hwcomposer/wayland-hwc.cpp
++++ b/hwcomposer/wayland-hwc.cpp
+@@ -73,6 +73,7 @@
+ #include "relative-pointer-unstable-v1-client-protocol.h"
+ #include "idle-inhibit-unstable-v1-client-protocol.h"
+ #include "fractional-scale-v1-client-protocol.h"
++#include "xdg-output-unstable-v1-client-protocol.h"
+ 
+ using ::android::hardware::hidl_string;
+ 
+@@ -331,10 +332,11 @@ void snapshot_inactive_app_window(struct display *display, struct window *window
+ }
+ 
+ static void
+-xdg_surface_handle_configure(void *, struct xdg_surface *surface,
++xdg_surface_handle_configure(void *data, struct xdg_surface *surface,
+                  uint32_t serial)
+ {
+     xdg_surface_ack_configure(surface, serial);
++    ((struct window *)data)->configured = true;
+ }
+ 
+ static const struct xdg_surface_listener xdg_surface_listener = {
+@@ -342,6 +344,9 @@ static const struct xdg_surface_listener xdg_surface_listener = {
+ };
+ 
+ 
++static void apply_output_layout(struct display *d);
++static void to_panel(struct display *display, wl_fixed_t x_w, wl_fixed_t y_w, int *px, int *py);
++
+ static void
+ finished_computing_scale(struct display *d)
+ {
+@@ -360,12 +365,20 @@ void choose_width_height(struct display* display, int32_t hint_width, int32_t hi
+     int width = hint_width;
+     int height = hint_height;
+ 
+-    // Ignore hint it requested
++    // The display is the panel in its natural orientation (720x1600) and never changes size.
++    // Android turns its own picture (user_rotation), our surfaces cancel the output transform.
++    // Until the layout is known keep 0x0, so that create_window calibrates.
++    if (display->full_width > 0 && display->full_height > 0 &&
++        (display->xdg_logical_w > 0 || hint_width > 0)) {
++        width = display->full_width;
++        height = display->full_height;
++    }
++
++    // Explicit user pin still wins (fork/upstream semantics: floating window request)
+     if (property_get("persist.andromeda.width", property, nullptr) > 0) {
+         display->isMaximized = false;
+         width = atoi(property);
+     }
+-
+     if (property_get("persist.andromeda.height", property, nullptr) > 0) {
+         display->isMaximized = false;
+         height = atoi(property);
+@@ -375,24 +388,86 @@ void choose_width_height(struct display* display, int32_t hint_width, int32_t hi
+     display->height = height;
+ }
+ 
++// Display and touch range for the Android side. EventHub reads the waydroid.* names when it opens
++// the touch device, long after the first window exists.
++void
++publish_display_size(struct display *display) {
++    char property[PROPERTY_VALUE_MAX];
++    // display->width/height are already the size of the panel, no scale here.
++    int width = display->width;
++    int height = display->height;
++
++    if (property_get("persist.andromeda.width_padding", property, nullptr) > 0)
++        width -= atoi(property);
++    if (property_get("persist.andromeda.height_padding", property, nullptr) > 0)
++        height -= atoi(property);
++
++    // The names of the stock composer
++    property_set("andromeda.display_width",  std::to_string(width).c_str());
++    property_set("andromeda.display_height", std::to_string(height).c_str());
++
++    // The range of the touch device.
++    // FuriOS' EventHub (system/lib64/libinputreader.so) reads
++    // waydroid.display_{width,height}_override first, then the plain names.
++    // The stock composer sets only the andromeda.* names above, there these values
++    // come from the host.
++    property_set("waydroid.display_width_override",  std::to_string(width).c_str());
++    property_set("waydroid.display_height_override", std::to_string(height).c_str());
++    property_set("waydroid.display_width",  std::to_string(width).c_str());
++    property_set("waydroid.display_height", std::to_string(height).c_str());
++
++}
++
++void
++run_async(struct display *display, std::function<void()> fn)
++{
++    {
++        std::scoped_lock lock(display->workMutex);
++        display->work.push_back(std::move(fn));
++    }
++    display->workCond.notify_one();
++}
++
++// wl_display_roundtrip() can hang: the Wayland thread dispatches the same queue and can take
++// the sync callback, then we wait for an event that never comes. Use a private queue for the
++// callback, and dispatch what arrived meanwhile like wl_display_roundtrip() does.
++void
++roundtrip(struct display *display)
++{
++    struct wl_event_queue *queue = wl_display_create_queue(display->display);
++    wl_display_roundtrip_queue(display->display, queue);
++    wl_event_queue_destroy(queue);
++    wl_display_dispatch_pending(display->display);
++}
++
+ static void
+ xdg_toplevel_handle_configure(void *data, struct xdg_toplevel *,
+                               int32_t width, int32_t height,
+-                              struct wl_array *)
++                              struct wl_array *states)
+ {
+     struct window *window = (struct window *)data;
+     struct display *display = window->display;
+ 
++    bool fullscreen = false;
++    const uint32_t *state = (const uint32_t *)states->data;
++    for (size_t i = 0; i < states->size / sizeof(*state); i++)
++        if (state[i] == XDG_TOPLEVEL_STATE_FULLSCREEN)
++            fullscreen = true;
++    window->isFullscreen = fullscreen;
++
+     if (width == 0 || height == 0) {
+ 		/* Compositor is deferring to us */
+ 		return;
+ 	}
+ 
+-    if (!display->width || !display->height) {
+-        choose_width_height(display, width, height);
+-        if (!display->isMaximized)
+-            xdg_toplevel_unset_maximized(window->xdg_toplevel);
+-    }
++    // The size is known from the output. The hint only matters without xdg-output.
++    int old_width = display->width;
++    int old_height = display->height;
++    choose_width_height(display, width, height);
++    if (!display->isMaximized)
++        xdg_toplevel_unset_maximized(window->xdg_toplevel);
++    if (display->width != old_width || display->height != old_height)
++        publish_display_size(display);
+ }
+ 
+ static void
+@@ -407,19 +482,28 @@ xdg_toplevel_handle_close(void *data, struct xdg_toplevel *)
+     send_key_event(window->display, 0, WL_KEYBOARD_KEY_STATE_PRESSED);
+     send_key_event(window->display, 0, WL_KEYBOARD_KEY_STATE_RELEASED);
+ 
+-    if (window->display->task != nullptr) {
+-        if (window->taskID != "none") {
+-            if (window->taskID == "0") {
+-                property_set("andromeda.active_apps", "none");
+-                window->display->task->removeAllVisibleRecentTasks();
+-            } else {
+-                window->display->task->removeTask(stoi(window->taskID));
+-            }
+-        }
++    struct display *display = window->display;
++    std::string taskID;
++    {
++        std::scoped_lock lock(display->windowsMutex);
++        bool found = false;
++        for (auto const& [_, w] : display->windows)
++            found |= w == window;
++        if (!found)
++            return; // Window was destroyed in hwc_set
++        taskID = window->taskID;
++        destroy_window(window, true);
++    }
++
++    sp<IWaydroidTask> task = display->task;
++    if (task == nullptr || taskID == "none")
++        return;
++    if (taskID == "0") {
++        property_set("andromeda.active_apps", "none");
++        run_async(display, [task] { task->removeAllVisibleRecentTasks(); });
++    } else {
++        run_async(display, [task, taskID] { task->removeTask(stoi(taskID)); });
+     }
+-
+-    std::scoped_lock lock(window->display->windowsMutex);
+-    destroy_window(window, true);
+ }
+ 
+ static const struct xdg_toplevel_listener xdg_toplevel_listener = {
+@@ -444,9 +528,12 @@ shell_surface_configure(void *data, struct wl_shell_surface *, uint32_t, int32_t
+ 		return;
+ 	}
+ 
+-    if (!display->width || !display->height) {
+-        choose_width_height(display, width, height);
+-    }
++    // Not only for the first configure, as in xdg_surface_handle_configure.
++    int old_width = display->width;
++    int old_height = display->height;
++    choose_width_height(display, width, height);
++    if (display->width != old_width || display->height != old_height)
++        publish_display_size(display);
+ }
+ 
+ void
+@@ -511,7 +598,19 @@ static void fractional_scale_handle_preferred_scale(void *data, struct wp_fracti
+         // but for debugging purpuses we may decide to disable one
+         return;
+     }
+-    display->scale = scale_times_120 / 120.0;
++    // (1) The divisor is 120.0, as in upstream and in the stock library.
++    // The protocol sends the scale in 120ths.
++    //
++    //
++    // (2) With zxdg_output_v1 the ratio of mode and logical size per axis is
++    // authoritative, preferred_scale must not overwrite it. wl_output.scale is not
++    // used either, see output_handle_scale: it is rounded up to an integer, and
++    // the two would keep replacing each other.
++    if (display->xdg_output)
++        return;
++    // Fallback (no xdg_output): one scale for both axes. With scale_y at 0 every touch
++    // would end at y = 0.
++    display->scale = display->scale_y = scale_times_120 / 120.0;
+ }
+ 
+ static const struct wp_fractional_scale_v1_listener fractional_scale_listener = {
+@@ -549,8 +648,22 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+         window->xdg_toplevel = xdg_surface_get_toplevel(window->xdg_surface);
+         assert(window->xdg_toplevel);
+         xdg_toplevel_add_listener(window->xdg_toplevel, &xdg_toplevel_listener, window);
+-        if (display->isMaximized || !display->height || !display->width)
+-            xdg_toplevel_set_maximized(window->xdg_toplevel);
++        // Fullscreen instead of maximized: the fullscreen box is the whole logical
++        // output (413x918, the bars are not cut off) and equals the xdg-output logical size
++        // exactly, so phoc maps the buffer 1:1 onto the panel:
++        // 413x918 times 1.742188 is 720x1600. The maximized box never fits both
++        // dimensions. phoc keeps every toplevel at its box anyway.
++        // Only with xdg_output: without it nobody tells us the new logical size, and a
++        // fullscreen window gets no configure when the output turns, so the
++        // orientation would freeze. Without it the window stays maximized.
++        if (display->isMaximized || !display->height || !display->width) {
++            if (display->xdg_output) {
++                xdg_toplevel_set_fullscreen(window->xdg_toplevel, NULL);
++                display->wantsFullscreen = true;
++            } else {
++                xdg_toplevel_set_maximized(window->xdg_toplevel);
++            }
++        }
+         const hidl_string appID_hidl(appID);
+         hidl_string appName_hidl(appID);
+         if (appID != "Andromeda" && display->task)
+@@ -589,22 +702,22 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+         wp_fractional_scale_v1* fs = wp_fractional_scale_manager_v1_get_fractional_scale(
+                 display->fractional_scale_manager, window->surface);
+         wp_fractional_scale_v1_add_listener(fs, &fractional_scale_listener, display);
+-        wl_display_roundtrip(display->display);
++        roundtrip(display);
+         wp_fractional_scale_v1_destroy(fs);
+     }
+     finished_computing_scale(display);
+ 
+     /* Here we retrieve objects if executed without immed, or error */
+-    wl_display_roundtrip(display->display);
++    do {
++        roundtrip(display);
++    } while (window->xdg_surface && !window->configured && !wl_display_get_error(display->display));
+     wl_surface_commit(window->surface);
+ 
+     if (calibrating) {
+-        // If we did not receive a window size from the compositor we have to fall back to using the whole output size
+-        // At the time of writing this happens on wlroots compositors
+-        if (!display->height)
+-            display->height = display->full_height / display->scale;
+-        if (!display->width)
+-            display->width = display->full_width / display->scale;
++        // Fall back to the panel mode, through the same function
++        // (no division by the scale, full_width is in pixels).
++        if (!display->height || !display->width)
++            choose_width_height(display, display->full_width, display->full_height);
+     }
+ 
+     // No subsurface background for us!
+@@ -643,11 +756,21 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+     if (display->viewporter) {
+         window->bg_viewport = wp_viewporter_get_viewport(display->viewporter, surface);
+         wp_viewport_set_source(window->bg_viewport, wl_fixed_from_int(0), wl_fixed_from_int(0), wl_fixed_from_int(1), wl_fixed_from_int(1));
+-        wp_viewport_set_destination(window->bg_viewport, display->width, display->height);
++        // Destination = logical size (fallback: pixels / scale;
++        // if scale_y is 0 use the single scale, the height in pixels as a
++        // logical destination would misplace the buffer).
++        int bw = display->xdg_logical_w > 0 ? display->xdg_logical_w
++                                            : (display->scale > 0 ? display->width / display->scale : display->width);
++        int bh = display->xdg_logical_h > 0 ? display->xdg_logical_h
++                                            : (display->scale_y > 0 ? display->height / display->scale_y
++                                                                    : (display->scale > 0 ? display->height / display->scale : display->height));
++        wp_viewport_set_destination(window->bg_viewport, bw, bh);
+     }
+ 
+     if (display->wm_base)
+-        xdg_surface_set_window_geometry(window->xdg_surface, 0, 0, display->width, display->height);
++        xdg_surface_set_window_geometry(window->xdg_surface, 0, 0,
++                                        display->xdg_logical_w > 0 ? display->xdg_logical_w : display->width,
++                                        display->xdg_logical_h > 0 ? display->xdg_logical_h : display->height);
+ 
+     struct wl_region *region = wl_compositor_create_region(display->compositor);
+     if (color.a == 0) {
+@@ -658,7 +781,7 @@ create_window(struct display *display, bool use_subsurfaces, std::string appID,
+             wl_region_destroy(region);
+     }
+     if (color.a == 255) {
+-        wl_region_add(region, 0, 0, display->width, display->height);
++        wl_region_add(region, 0, 0, INT32_MAX, INT32_MAX);
+         wl_surface_set_opaque_region(surface, region);
+         wl_region_destroy(region);
+     }
+@@ -751,18 +874,36 @@ keyboard_handle_enter(void *data, struct wl_keyboard *,
+ {
+     struct display *display = (struct display *)data;
+     display->keyboard_enter_serial = serial;
++    display->keyboard_surface = surface;
+ 
+-    std::scoped_lock lock(display->windowsMutex);
+-    if (display->windows.find(surface) == display->windows.end())
+-        return;
+-
+-    struct window *window = display->windows[surface];
++    int taskID = -1;
++    {
++        std::scoped_lock lock(display->windowsMutex);
++        auto it = display->windows.find(surface);
++        if (it == display->windows.end())
++            return;
+ 
+-    if (window->display->task != nullptr) {
+-        if (window->taskID != "none" && window->taskID != "0") {
+-            window->display->task->setFocusedTask(stoi(window->taskID));
++        struct window *window = it->second;
++        if (window->taskID != "none" && window->taskID != "0")
++            taskID = stoi(window->taskID);
++        // phoc shows one fullscreen window and accepts the request only from the focused one. When a
++        // new window takes over, the previous one stays marked as fullscreen: closing it later would
++        // end fullscreen for this one, without telling us. So end it for the others, and always ask.
++        if (display->wantsFullscreen && window->xdg_toplevel) {
++            for (auto &entry : display->windows) {
++                struct window *other = entry.second;
++                if (other && other != window && other->xdg_toplevel && other->isFullscreen)
++                    xdg_toplevel_unset_fullscreen(other->xdg_toplevel);
++            }
++            xdg_toplevel_set_fullscreen(window->xdg_toplevel, NULL);
+         }
+     }
++
++    // Not under the lock and not on this thread: setFocusedTask waits for the window manager
++    // lock, system_server can hold that while it waits for SurfaceFlinger (upstream a3e4239)
++    sp<IWaydroidTask> task = display->task;
++    if (task != nullptr && taskID >= 0)
++        run_async(display, [task, taskID] { task->setFocusedTask(taskID); });
+ }
+ 
+ static void
+@@ -851,17 +992,17 @@ pointer_handle_motion(void *data, struct wl_pointer *,
+         ALOGE("%s:%d error in touch clock_gettime: %s",
+               __FILE__, __LINE__, strerror(errno));
+     }
+-    x = wl_fixed_to_int(sx);
+-    y = wl_fixed_to_int(sy);
+-    if (display->scale != 1) {
+-        x = int(x * display->scale);
+-        y = int(y * display->scale);
+-    }
++    bool turned = picture_transform(display) & 1;
++    x = (int)lround(wl_fixed_to_double(sx) * (turned ? display->scale_y : display->scale));
++    y = (int)lround(wl_fixed_to_double(sy) * (turned ? display->scale : display->scale_y));
+     x += display->layers[display->pointer_surface].x;
+     y += display->layers[display->pointer_surface].y;
+ 
+-    ADD_EVENT(EV_ABS, ABS_X, x);
+-    ADD_EVENT(EV_ABS, ABS_Y, y);
++    // Android turns both, but takes the position as panel pixel and the movement as seen on screen
++    int panel_x, panel_y;
++    to_panel(display, sx, sy, &panel_x, &panel_y);
++    ADD_EVENT(EV_ABS, ABS_X, panel_x);
++    ADD_EVENT(EV_ABS, ABS_Y, panel_y);
+     ADD_EVENT(EV_REL, REL_X, x - display->ptrPrvX);
+     ADD_EVENT(EV_REL, REL_Y, y - display->ptrPrvY);
+     ADD_EVENT(EV_SYN, SYN_REPORT, 0);
+@@ -1024,6 +1165,21 @@ static const struct wl_pointer_listener pointer_listener = {
+     pointer_handle_axis_discrete,
+ };
+ 
++// Call with touchMutex held
++static void
++write_touch(struct display *display, const struct input_event *event, size_t size)
++{
++    ssize_t res = write(display->input_fd[INPUT_TOUCH], event, size);
++    if (res == (ssize_t)size)
++        return;
++    ALOGE("Failed to write event for InputFlinger: %s", res < 0 ? strerror(errno) : "short write");
++    if (res < 0 && errno == EPIPE) {
++        // The reader is gone, open the pipe again next time
++        close(display->input_fd[INPUT_TOUCH]);
++        display->input_fd[INPUT_TOUCH] = -1;
++    }
++}
++
+ static int
+ get_touch_id(struct display *display, int id)
+ {
+@@ -1062,8 +1218,9 @@ touch_handle_down(void *data, struct wl_touch *,
+     struct input_event event[6];
+     struct timespec rt;
+     int x, y;
+-    unsigned int res, n = 0;
++    unsigned int n = 0;
+ 
++    std::scoped_lock lock(display->touchMutex);
+     if (ensure_pipe(display, INPUT_TOUCH))
+         return;
+ 
+@@ -1073,12 +1230,7 @@ touch_handle_down(void *data, struct wl_touch *,
+        ALOGE("%s:%d error in touch clock_gettime: %s",
+             __FILE__, __LINE__, strerror(errno));
+     }
+-    x = wl_fixed_to_int(x_w);
+-    y = wl_fixed_to_int(y_w);
+-    if (display->scale != 1) {
+-        x = int(x * display->scale);
+-        y = int(y * display->scale);
+-    }
++    to_panel(display, x_w, y_w, &x, &y);
+     x += display->layers[surface].x;
+     y += display->layers[surface].y;
+ 
+@@ -1089,9 +1241,7 @@ touch_handle_down(void *data, struct wl_touch *,
+     ADD_EVENT(EV_ABS, ABS_MT_PRESSURE, 50);
+     ADD_EVENT(EV_SYN, SYN_REPORT, 0);
+ 
+-    res = write(display->input_fd[INPUT_TOUCH], &event, sizeof(event));
+-    if (res < sizeof(event))
+-        ALOGE("Failed to write event for InputFlinger: %s", strerror(errno));
++    write_touch(display, event, sizeof(event));
+ }
+ 
+ static void
+@@ -1101,8 +1251,9 @@ touch_handle_up(void *data, struct wl_touch *,
+     struct display* display = (struct display*)data;
+     struct input_event event[3];
+     struct timespec rt;
+-    unsigned int res, n = 0;
++    unsigned int n = 0;
+ 
++    std::scoped_lock lock(display->touchMutex);
+     if (ensure_pipe(display, INPUT_TOUCH))
+         return;
+ 
+@@ -1111,14 +1262,15 @@ touch_handle_up(void *data, struct wl_touch *,
+             __FILE__, __LINE__, strerror(errno));
+     }
+     display->touch_surfaces[id] = NULL;
++    int slot = flush_touch_id(display, id);
++    if (slot < 0)
++        return;
+ 
+-    ADD_EVENT(EV_ABS, ABS_MT_SLOT, flush_touch_id(display, id));
++    ADD_EVENT(EV_ABS, ABS_MT_SLOT, slot);
+     ADD_EVENT(EV_ABS, ABS_MT_TRACKING_ID, -1);
+     ADD_EVENT(EV_SYN, SYN_REPORT, 0);
+ 
+-    res = write(display->input_fd[INPUT_TOUCH], &event, sizeof(event));
+-    if (res < sizeof(event))
+-        ALOGE("Failed to write event for InputFlinger: %s", strerror(errno));
++    write_touch(display, event, sizeof(event));
+ }
+ 
+ static void
+@@ -1129,21 +1281,19 @@ touch_handle_motion(void *data, struct wl_touch *,
+     struct input_event event[6];
+     struct timespec rt;
+     int x, y;
+-    unsigned int res, n = 0;
++    unsigned int n = 0;
+ 
++    std::scoped_lock lock(display->touchMutex);
+     if (ensure_pipe(display, INPUT_TOUCH))
+         return;
++    if (!display->touch_surfaces[id])
++        return;
+ 
+     if (clock_gettime(CLOCK_MONOTONIC, &rt) == -1) {
+        ALOGE("%s:%d error in touch clock_gettime: %s",
+             __FILE__, __LINE__, strerror(errno));
+     }
+-    x = wl_fixed_to_int(x_w);
+-    y = wl_fixed_to_int(y_w);
+-    if (display->scale != 1) {
+-        x = int(x * display->scale);
+-        y = int(y * display->scale);
+-    }
++    to_panel(display, x_w, y_w, &x, &y);
+     x += display->layers[display->touch_surfaces[id]].x;
+     y += display->layers[display->touch_surfaces[id]].y;
+ 
+@@ -1154,9 +1304,7 @@ touch_handle_motion(void *data, struct wl_touch *,
+     ADD_EVENT(EV_ABS, ABS_MT_PRESSURE, 50);
+     ADD_EVENT(EV_SYN, SYN_REPORT, 0);
+ 
+-    res = write(display->input_fd[INPUT_TOUCH], &event, sizeof(event));
+-    if (res < sizeof(event))
+-        ALOGE("Failed to write event for InputFlinger: %s", strerror(errno));
++    write_touch(display, event, sizeof(event));
+ }
+ 
+ static void
+@@ -1170,9 +1318,10 @@ touch_handle_cancel(void *data, struct wl_touch *)
+     struct display* display = (struct display*)data;
+     struct input_event event[6];
+     struct timespec rt;
+-    unsigned int res, n;
++    unsigned int n;
+     int i, id;
+ 
++    std::scoped_lock lock(display->touchMutex);
+     if (ensure_pipe(display, INPUT_TOUCH))
+         return;
+ 
+@@ -1198,9 +1347,7 @@ touch_handle_cancel(void *data, struct wl_touch *)
+             ADD_EVENT(EV_ABS, ABS_MT_TRACKING_ID, -1);
+             ADD_EVENT(EV_SYN, SYN_REPORT, 0);
+ 
+-            res = write(display->input_fd[INPUT_TOUCH], &event, sizeof(event));
+-            if (res < sizeof(event))
+-                ALOGE("Failed to write event for InputFlinger: %s", strerror(errno));
++            write_touch(display, event, sizeof(event));
+         }
+     }
+ }
+@@ -1211,10 +1358,13 @@ touch_handle_shape(void *data, struct wl_touch *, int32_t id, wl_fixed_t major,
+     struct display* display = (struct display*)data;
+     struct input_event event[5];
+     struct timespec rt;
+-    unsigned int res, n = 0;
++    unsigned int n = 0;
+ 
++    std::scoped_lock lock(display->touchMutex);
+     if (ensure_pipe(display, INPUT_TOUCH))
+         return;
++    if (!display->touch_surfaces[id])
++        return;
+ 
+     if (clock_gettime(CLOCK_MONOTONIC, &rt) == -1) {
+        ALOGE("%s:%d error in touch clock_gettime: %s",
+@@ -1226,9 +1376,7 @@ touch_handle_shape(void *data, struct wl_touch *, int32_t id, wl_fixed_t major,
+     ADD_EVENT(EV_ABS, ABS_MT_TOUCH_MINOR, wl_fixed_to_int(minor));
+     ADD_EVENT(EV_SYN, SYN_REPORT, 0);
+ 
+-    res = write(display->input_fd[INPUT_TOUCH], &event, sizeof(event));
+-    if (res < sizeof(event))
+-        ALOGE("Failed to write event for InputFlinger: %s", strerror(errno));
++    write_touch(display, event, sizeof(event));
+ }
+ 
+ static void
+@@ -1354,6 +1502,7 @@ static const struct zwp_linux_dmabuf_v1_listener dmabuf_listener = {
+     dmabuf_modifiers
+ };
+ 
++
+ static void
+ output_handle_mode(void *data, struct wl_output *,
+                    uint32_t, int32_t width, int32_t height,
+@@ -1365,18 +1514,20 @@ output_handle_mode(void *data, struct wl_output *,
+     // Fallback size
+     // We can't do anything meaningful if there's more than one display, just pick one at random
+     // Hopefully these won't need to be used
++    std::scoped_lock lock(d->layoutMutex);
+     d->full_width = width;
+     d->full_height = height;
++    apply_output_layout(d);
+ }
+ 
+ static void
+-output_handle_geometry(void *, struct wl_output *,
+-               int32_t, int32_t,
+-               int32_t, int32_t,
+-               int32_t,
+-               const char *, const char *,
+-               int32_t)
++output_handle_geometry(void *data, struct wl_output *, int32_t, int32_t, int32_t, int32_t,
++                       int32_t, const char *, const char *, int32_t transform)
+ {
++    struct display *d = (struct display *)data;
++    std::scoped_lock lock(d->layoutMutex);
++    d->outputTransform = transform;
++    apply_output_layout(d);
+ }
+ 
+ static void
+@@ -1385,11 +1536,12 @@ output_handle_done(void *, struct wl_output *)
+ }
+ 
+ static void
+-output_handle_scale(void *data, struct wl_output *,
+-            int32_t scale)
++output_handle_scale(void *, struct wl_output *, int32_t)
+ {
+-    struct display *d = (struct display*)data;
+-    d->scale = std::max((int)d->scale, scale);
++    // Ignored: this is the scale rounded up to an integer, 2 instead of 1.742188.
++    // Taking it over gave the 826x1742 display of the stock composer.
++    // The size comes from the panel mode, the fractional
++    // scale from the xdg-output logical size or preferred_scale/120 (fallback).
+ }
+ 
+ static const struct wl_output_listener output_listener = {
+@@ -1399,6 +1551,155 @@ static const struct wl_output_listener output_listener = {
+     output_handle_scale,
+ };
+ 
++// zxdg_output_v1 is not bound by the stock composer. The TODO in upstream's
++// wayland-hwc.cpp asks for it. wlroots (0.17.4 on
++// the phone) takes the transform into account for the logical size:
++//   wlr_xdg_output_v1.c -> wlr_output_effective_resolution()
++//   types/output/output.c -> transformed_resolution / output->scale
++// so upright gives 413x918 and a quarter turn gives 918x413.
++//
++// The trigger is logical_size, not done: done is
++// deprecated-since="3" in the protocol, and wlroots 0.17 sends it only to clients
++// below version 3. We bind version 3. logical_size
++// comes at the start and with every change, in any version.
++static void
++xdg_output_handle_logical_position(void *, struct zxdg_output_v1 *, int32_t, int32_t)
++{
++}
++
++static void
++xdg_output_handle_logical_size(void *data, struct zxdg_output_v1 *,
++                               int32_t width, int32_t height)
++{
++    struct display *d = (struct display *)data;
++    if (width <= 0 || height <= 0)
++        return;
++    std::scoped_lock lock(d->layoutMutex);
++    d->xdg_logical_w = width;
++    d->xdg_logical_h = height;
++    apply_output_layout(d);
++}
++
++// phoc turns the output, Android's picture stays fixed to the panel: buffer_transform cancels the
++// turn, and andromeda.output_rotation tells Android how far to turn its own picture.
++static void
++apply_output_layout(struct display *d)
++{
++    if (d->full_width <= 0 || d->full_height <= 0 || d->xdg_logical_w <= 0 || d->xdg_logical_h <= 0)
++        return;
++
++    // Transform and logical size come in separate events, wait until both agree
++    int transform = d->outputTransform;
++    bool turned = transform & 1;
++    if (d->full_width != d->full_height &&
++        turned != ((d->full_width > d->full_height) != (d->xdg_logical_w > d->xdg_logical_h)))
++        return;
++
++    int old_w = d->width;
++    int old_h = d->height;
++    choose_width_height(d, d->xdg_logical_w, d->xdg_logical_h);
++
++    // Pixels per logical unit along the panel's own axes, the same in every orientation
++    d->scale   = (double)d->full_width / (turned ? d->xdg_logical_h : d->xdg_logical_w);
++    d->scale_y = (double)d->full_height / (turned ? d->xdg_logical_w : d->xdg_logical_h);
++    bool changed = d->pictureTransform.exchange(transform) != transform;
++
++    if (d->width != old_w || d->height != old_h)
++        publish_display_size(d);
++
++    // wl_output counts counter-clockwise, android.view.Surface.ROTATION_* clockwise
++    if (d->followTransform && changed)
++        property_set("andromeda.output_rotation", std::to_string((4 - (transform & 3)) & 3).c_str());
++
++    // Deferred to hwc_set: this handler also runs on the SF thread, inside the roundtrips
++    // of create_window, where hwc_set already holds windowsMutex.
++    d->needGeometry = true;
++    run_async(d, [d] {
++        if (d->procs && d->procs->invalidate)
++            d->procs->invalidate(d->procs);
++    });
++}
++
++int
++picture_transform(struct display *display)
++{
++    return display->followTransform ? display->pictureTransform.load() : WL_OUTPUT_TRANSFORM_NORMAL;
++}
++
++// The value for wl_surface.set_buffer_transform. phoc before 0.50 turns the picture the wrong way
++// round (fixed upstream in cbec6231), there the opposite quarter turn gives the right picture.
++int
++surface_transform(struct display *display)
++{
++    int transform = picture_transform(display);
++    if (display->invertBufferTransform &&
++        (transform == WL_OUTPUT_TRANSFORM_90 || transform == WL_OUTPUT_TRANSFORM_270))
++        transform ^= WL_OUTPUT_TRANSFORM_180;
++    return transform;
++}
++
++// Surface position to panel pixel. Touch devices report in the panel's natural orientation,
++// Android turns the coordinates together with its picture.
++static void
++to_panel(struct display *display, wl_fixed_t x_w, wl_fixed_t y_w, int *px, int *py)
++{
++    int transform = picture_transform(display);
++    double x = wl_fixed_to_double(x_w) * (transform & 1 ? display->scale_y : display->scale);
++    double y = wl_fixed_to_double(y_w) * (transform & 1 ? display->scale : display->scale_y);
++    double w = display->width, h = display->height;
++
++    switch (transform & 3) {
++        case WL_OUTPUT_TRANSFORM_90:  { double t = x; x = y; y = h - t; break; }
++        case WL_OUTPUT_TRANSFORM_180: x = w - x; y = h - y; break;
++        case WL_OUTPUT_TRANSFORM_270: { double t = x; x = w - y; y = t; break; }
++        default: break;
++    }
++    *px = std::clamp((int)lround(x), 0, std::max(0, display->width - 1));
++    *py = std::clamp((int)lround(y), 0, std::max(0, display->height - 1));
++}
++
++static const struct zxdg_output_v1_listener xdg_output_listener = {
++    .logical_position = xdg_output_handle_logical_position,
++    .logical_size = xdg_output_handle_logical_size,
++    // libwayland aborts on an event without a handler. wlroots sends name and description too.
++    .done = [](void *, struct zxdg_output_v1 *) {},
++    .name = [](void *, struct zxdg_output_v1 *, const char *) {},
++    .description = [](void *, struct zxdg_output_v1 *, const char *) {},
++};
++
++// Called by hwc_set with windowsMutex held.
++void
++update_window_geometry(struct display *display)
++{
++    if (display->xdg_logical_w <= 0 || display->xdg_logical_h <= 0)
++        return;
++    for (auto it = display->windows.begin(); it != display->windows.end(); it++) {
++        struct window *window = it->second;
++        if (!window || !window->isActive)
++            continue;
++        if (display->wm_base && window->xdg_surface)
++            xdg_surface_set_window_geometry(window->xdg_surface, 0, 0,
++                                            display->xdg_logical_w, display->xdg_logical_h);
++        if (window->bg_viewport)
++            wp_viewport_set_destination(window->bg_viewport,
++                                        display->xdg_logical_w, display->xdg_logical_h);
++        // The background is a subsurface, its state needs a commit of its own. It takes
++        // effect with the next commit of the window.
++        if (window->bg_surface)
++            wl_surface_commit(window->bg_surface);
++        if (window->viewport && display->followTransform) {
++            // The buffer stays valid, only its placement changes
++            wp_viewport_set_destination(window->viewport, display->xdg_logical_w, display->xdg_logical_h);
++            wl_surface_set_buffer_transform(window->surface, surface_transform(display));
++            wl_surface_commit(window->surface);
++        }
++        // Only the window in front: phoc would bring any other one to the front
++        if (window->xdg_toplevel && display->wantsFullscreen && window->isFullscreen &&
++            window->surface == display->keyboard_surface)
++            xdg_toplevel_set_fullscreen(window->xdg_toplevel, NULL);   // 2-arg; NULL output = current
++    }
++}
++
+ static void
+ presentation_clock_id(void *, struct wp_presentation *,
+               uint32_t clk_id)
+@@ -1603,12 +1904,7 @@ tablet_tool_motion(void *data, struct zwp_tablet_tool_v2 *,
+        ALOGE("%s:%d error in touch clock_gettime: %s",
+             __FILE__, __LINE__, strerror(errno));
+     }
+-    x = wl_fixed_to_int(x_w);
+-    y = wl_fixed_to_int(y_w);
+-    if (display->scale != 1) {
+-        x = int(x * display->scale);
+-        y = int(y * display->scale);
+-    }
++    to_panel(display, x_w, y_w, &x, &y);
+     x += display->layers[display->tablet_surface].x;
+     y += display->layers[display->tablet_surface].y;
+ 
+@@ -1823,11 +2119,25 @@ registry_handle_global(void *data, struct wl_registry *registry,
+     } else if (strcmp(interface, "wl_shm") == 0) {
+ 		d->shm = (struct wl_shm *)wl_registry_bind(registry, id,
+                 &wl_shm_interface, 1);
++    } else if (strcmp(interface, "zxdg_output_manager_v1") == 0) {
++        // Usually advertised before wl_output, but both orders are handled.
++        // Version 3 is fine: the trigger is logical_size, not done (done is
++        // deprecated in version 3 and not sent by wlroots 0.17).
++        d->xdg_output_manager = (struct zxdg_output_manager_v1*)wl_registry_bind(registry, id,
++                &zxdg_output_manager_v1_interface, std::min(version, 3U));
++        if (d->output && !d->xdg_output) {
++            d->xdg_output = zxdg_output_manager_v1_get_xdg_output(d->xdg_output_manager, d->output);
++            zxdg_output_v1_add_listener(d->xdg_output, &xdg_output_listener, d);
++        }
+     } else if (strcmp(interface, "wl_output") == 0) {
+         d->output = (struct wl_output*)wl_registry_bind(registry, id,
+                 &wl_output_interface, std::min(version, 3U));
+         wl_output_add_listener(d->output, &output_listener, d);
+-        wl_display_roundtrip(d->display);
++        if (d->xdg_output_manager && !d->xdg_output) {
++            d->xdg_output = zxdg_output_manager_v1_get_xdg_output(d->xdg_output_manager, d->output);
++            zxdg_output_v1_add_listener(d->xdg_output, &xdg_output_listener, d);
++        }
++        wl_display_roundtrip(d->display);   // delivers the initial mode + logical_size
+     } else if (strcmp(interface, "wp_presentation") == 0) {
+         bool no_presentation = property_get_bool("persist.andromeda.no_presentation", false);
+         if (!no_presentation) {
+@@ -1922,6 +2232,8 @@ create_display(const char *gralloc)
+     display->system_version = property_get_int32("ro.system.build.version.sdk", 0);
+     display->gtype = get_gralloc_type(gralloc);
+     display->refresh = 0;
++    display->scale   = 1.0;   // output_handle_scale does not set it any more
++    display->scale_y = 1.0;
+     display->isMaximized = true;
+     display->display = wl_display_connect(NULL);
+     ALOGI("WAYLAND_DISPLAY: %s", getenv("WAYLAND_DISPLAY"));
+diff --git a/hwcomposer/wayland-hwc.h b/hwcomposer/wayland-hwc.h
+index 04509c2..5f20d8b 100644
+--- a/hwcomposer/wayland-hwc.h
++++ b/hwcomposer/wayland-hwc.h
+@@ -33,6 +33,9 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <atomic>
++#include <condition_variable>
++#include <mutex>
+ #include <string>
+ #include <stdbool.h>
+ #include <assert.h>
+@@ -49,6 +52,7 @@
+ #include <hardware/hwcomposer.h>
+ #include <vendor/waydroid/task/1.0/IWaydroidTask.h>
+ #include <wayland-util.h>
++#include "xdg-output-unstable-v1-client-protocol.h"
+ 
+ #define EGL_EGLEXT_PROTOTYPES
+ #include <EGL/egl.h>
+@@ -138,7 +142,7 @@ struct display {
+     int touch_id[MAX_TOUCHPOINTS];
+     std::map<struct wl_surface *, struct layerFrame> layers;
+     std::map<struct wl_surface *, struct window *> windows;
+-    std::mutex windowsMutex;
++    std::recursive_mutex windowsMutex;
+     std::map<int, struct wl_surface *> touch_surfaces;
+     struct wl_surface *pointer_surface;
+     struct wl_surface *cursor_surface;
+@@ -147,6 +151,7 @@ struct display {
+     std::list<struct zwp_tablet_tool_v2 *> tablet_tools;
+     std::map<struct zwp_tablet_tool_v2 *, uint16_t> tablet_tools_evt;
+     uint32_t keyboard_enter_serial;
++    std::atomic<struct wl_surface *> keyboard_surface{nullptr};  // the last one that got the focus
+     std::string clipboard;
+     std::list<std::string> clipboard_offer_mime_types;
+ 
+@@ -172,6 +177,27 @@ struct display {
+ 
+     bool isMaximized;
+     sp<IWaydroidTask> task;
++
++    // ---- rotation ----
++    struct zxdg_output_manager_v1 *xdg_output_manager;
++    struct zxdg_output_v1 *xdg_output;
++    int xdg_logical_w;          // zxdg_output_v1 logical size (413x918 / 918x413)
++    int xdg_logical_h;
++    double scale_y;             // per-axis fractional scale: mode_h / logical_h
++                                // (display->scale doubles as scale_x)
++    bool wantsFullscreen;       // fullscreen instead of maximized, needs xdg_output
++    const hwc_procs_t *procs;   // set by hwc_register_procs, as in upstream 40c54a5
++    std::atomic<int> outputTransform{0};    // wl_output transform as announced
++    std::atomic<int> pictureTransform{0};   // the one our surfaces cancel, see apply_output_layout
++    bool followTransform;                   // single surface mode only
++    bool invertBufferTransform;             // see surface_transform
++    std::atomic<bool> needGeometry{false};  // consumed by hwc_set -> update_window_geometry
++
++    std::mutex layoutMutex;                 // output events, both threads dispatch them
++    std::mutex touchMutex;                  // touch FIFO, touch_id, touch_surfaces
++    std::mutex workMutex;                   // work
++    std::condition_variable workCond;
++    std::list<std::function<void()>> work;  // run by hwc_worker_thread
+ };
+ 
+ struct buffer {
+@@ -214,6 +240,8 @@ struct window {
+     std::string appID;
+     std::string taskID;
+     bool isActive;
++    std::atomic<bool> configured{false};
++    std::atomic<bool> isFullscreen{false};
+ };
+ 
+ void
+@@ -252,3 +280,16 @@ struct window *
+ create_window(struct display *display, bool with_dummy, std::string appID, std::string taskID, hwc_color_t color);
+ void
+ choose_width_height(struct display* display, int32_t hint_width, int32_t hint_height);
++
++void
++publish_display_size(struct display *display);
++void
++run_async(struct display *display, std::function<void()> fn);
++void
++roundtrip(struct display *display);
++int
++picture_transform(struct display *display);
++int
++surface_transform(struct display *display);
++void
++update_window_geometry(struct display *display);
+diff --git a/hwcomposer/xdg-output-unstable-v1.xml b/hwcomposer/xdg-output-unstable-v1.xml
+new file mode 100644
+index 0000000..a7306e4
+--- /dev/null
++++ b/hwcomposer/xdg-output-unstable-v1.xml
+@@ -0,0 +1,222 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="xdg_output_unstable_v1">
++
++  <copyright>
++    Copyright © 2017 Red Hat Inc.
++
++    Permission is hereby granted, free of charge, to any person obtaining a
++    copy of this software and associated documentation files (the "Software"),
++    to deal in the Software without restriction, including without limitation
++    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++    and/or sell copies of the Software, and to permit persons to whom the
++    Software is furnished to do so, subject to the following conditions:
++
++    The above copyright notice and this permission notice (including the next
++    paragraph) shall be included in all copies or substantial portions of the
++    Software.
++
++    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++    DEALINGS IN THE SOFTWARE.
++  </copyright>
++
++  <description summary="Protocol to describe output regions">
++    This protocol aims at describing outputs in a way which is more in line
++    with the concept of an output on desktop oriented systems.
++
++    Some information are more specific to the concept of an output for
++    a desktop oriented system and may not make sense in other applications,
++    such as IVI systems for example.
++
++    Typically, the global compositor space on a desktop system is made of
++    a contiguous or overlapping set of rectangular regions.
++
++    The logical_position and logical_size events defined in this protocol
++    might provide information identical to their counterparts already
++    available from wl_output, in which case the information provided by this
++    protocol should be preferred to their equivalent in wl_output. The goal is
++    to move the desktop specific concepts (such as output location within the
++    global compositor space, etc.) out of the core wl_output protocol.
++
++    Warning! The protocol described in this file is experimental and
++    backward incompatible changes may be made. Backward compatible
++    changes may be added together with the corresponding interface
++    version bump.
++    Backward incompatible changes are done by bumping the version
++    number in the protocol and interface names and resetting the
++    interface version. Once the protocol is to be declared stable,
++    the 'z' prefix and the version number in the protocol and
++    interface names are removed and the interface version number is
++    reset.
++  </description>
++
++  <interface name="zxdg_output_manager_v1" version="3">
++    <description summary="manage xdg_output objects">
++      A global factory interface for xdg_output objects.
++    </description>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the xdg_output_manager object">
++	Using this request a client can tell the server that it is not
++	going to use the xdg_output_manager object anymore.
++
++	Any objects already created through this instance are not affected.
++      </description>
++    </request>
++
++    <request name="get_xdg_output">
++      <description summary="create an xdg output from a wl_output">
++	This creates a new xdg_output object for the given wl_output.
++      </description>
++      <arg name="id" type="new_id" interface="zxdg_output_v1"/>
++      <arg name="output" type="object" interface="wl_output"/>
++    </request>
++  </interface>
++
++  <interface name="zxdg_output_v1" version="3">
++    <description summary="compositor logical output region">
++      An xdg_output describes part of the compositor geometry.
++
++      This typically corresponds to a monitor that displays part of the
++      compositor space.
++
++      For objects version 3 onwards, after all xdg_output properties have been
++      sent (when the object is created and when properties are updated), a
++      wl_output.done event is sent. This allows changes to the output
++      properties to be seen as atomic, even if they happen via multiple events.
++    </description>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the xdg_output object">
++	Using this request a client can tell the server that it is not
++	going to use the xdg_output object anymore.
++      </description>
++    </request>
++
++    <event name="logical_position">
++      <description summary="position of the output within the global compositor space">
++	The position event describes the location of the wl_output within
++	the global compositor space.
++
++	The logical_position event is sent after creating an xdg_output
++	(see xdg_output_manager.get_xdg_output) and whenever the location
++	of the output changes within the global compositor space.
++      </description>
++      <arg name="x" type="int"
++	   summary="x position within the global compositor space"/>
++      <arg name="y" type="int"
++	   summary="y position within the global compositor space"/>
++    </event>
++
++    <event name="logical_size">
++      <description summary="size of the output in the global compositor space">
++	The logical_size event describes the size of the output in the
++	global compositor space.
++
++	Most regular Wayland clients should not pay attention to the
++	logical size and would rather rely on xdg_shell interfaces.
++
++	Some clients such as Xwayland, however, need this to configure
++	their surfaces in the global compositor space as the compositor
++	may apply a different scale from what is advertised by the output
++	scaling property (to achieve fractional scaling, for example).
++
++	For example, for a wl_output mode 3840×2160 and a scale factor 2:
++
++	- A compositor not scaling the monitor viewport in its compositing space
++	  will advertise a logical size of 3840×2160,
++
++	- A compositor scaling the monitor viewport with scale factor 2 will
++	  advertise a logical size of 1920×1080,
++
++	- A compositor scaling the monitor viewport using a fractional scale of
++	  1.5 will advertise a logical size of 2560×1440.
++
++	For example, for a wl_output mode 1920×1080 and a 90 degree rotation,
++	the compositor will advertise a logical size of 1080x1920.
++
++	The logical_size event is sent after creating an xdg_output
++	(see xdg_output_manager.get_xdg_output) and whenever the logical
++	size of the output changes, either as a result of a change in the
++	applied scale or because of a change in the corresponding output
++	mode(see wl_output.mode) or transform (see wl_output.transform).
++      </description>
++      <arg name="width" type="int"
++	   summary="width in global compositor space"/>
++      <arg name="height" type="int"
++	   summary="height in global compositor space"/>
++    </event>
++
++    <event name="done" deprecated-since="3">
++      <description summary="all information about the output have been sent">
++	This event is sent after all other properties of an xdg_output
++	have been sent.
++
++	This allows changes to the xdg_output properties to be seen as
++	atomic, even if they happen via multiple events.
++
++	For objects version 3 onwards, this event is deprecated. Compositors
++	are not required to send it anymore and must send wl_output.done
++	instead.
++      </description>
++    </event>
++
++    <!-- Version 2 additions -->
++
++    <event name="name" since="2">
++      <description summary="name of this output">
++	Many compositors will assign names to their outputs, show them to the
++	user, allow them to be configured by name, etc. The client may wish to
++	know this name as well to offer the user similar behaviors.
++
++	The naming convention is compositor defined, but limited to
++	alphanumeric characters and dashes (-). Each name is unique among all
++	wl_output globals, but if a wl_output global is destroyed the same name
++	may be reused later. The names will also remain consistent across
++	sessions with the same hardware and software configuration.
++
++	Examples of names include 'HDMI-A-1', 'WL-1', 'X11-1', etc. However, do
++	not assume that the name is a reflection of an underlying DRM
++	connector, X11 connection, etc.
++
++	The name event is sent after creating an xdg_output (see
++	xdg_output_manager.get_xdg_output). This event is only sent once per
++	xdg_output, and the name does not change over the lifetime of the
++	wl_output global.
++
++        This event is deprecated, instead clients should use wl_output.name.
++        Compositors must still support this event.
++      </description>
++      <arg name="name" type="string" summary="output name"/>
++    </event>
++
++    <event name="description" since="2">
++      <description summary="human-readable description of this output">
++	Many compositors can produce human-readable descriptions of their
++	outputs.  The client may wish to know this description as well, to
++	communicate the user for various purposes.
++
++	The description is a UTF-8 string with no convention defined for its
++	contents. Examples might include 'Foocorp 11" Display' or 'Virtual X11
++	output via :1'.
++
++	The description event is sent after creating an xdg_output (see
++	xdg_output_manager.get_xdg_output) and whenever the description
++	changes. The description is optional, and may not be sent at all.
++
++	For objects of version 2 and lower, this event is only sent once per
++	xdg_output, and the description does not change over the lifetime of
++	the wl_output global.
++
++	This event is deprecated, instead clients should use
++	wl_output.description. Compositors must still support this event.
++      </description>
++      <arg name="description" type="string" summary="output description"/>
++    </event>
++
++  </interface>
++</protocol>
