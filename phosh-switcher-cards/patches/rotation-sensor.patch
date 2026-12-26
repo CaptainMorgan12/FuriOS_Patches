@@ -1,0 +1,20 @@
+rotation-manager: Look at the sensor again when the monitor is configured
+
+apply_transform() compares with the last transform the monitor reported. A
+new orientation that arrives while a rotation is still on its way is dropped,
+and the screen stays the wrong way until the next change of the sensor.
+
+diff --git a/src/rotation-manager.c b/src/rotation-manager.c
+index 0645fa7..77c3fcc 100644
+--- a/src/rotation-manager.c
++++ b/src/rotation-manager.c
+@@ -393,6 +393,9 @@ on_monitor_configured (PhoshRotationManager   *self,
+   g_return_if_fail (PHOSH_IS_ROTATION_MANAGER (self));
+   g_return_if_fail (PHOSH_IS_MONITOR (monitor));
+ 
++  /* The sensor might have changed again before the monitor reported the last rotation */
++  match_orientation (self);
++
+   transform = phosh_monitor_get_transform (monitor);
+   if (transform == self->transform)
+     return;

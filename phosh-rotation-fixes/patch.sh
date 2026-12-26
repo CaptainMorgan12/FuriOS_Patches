@@ -8,7 +8,7 @@
 # ROOT=<folder> works on a mounted FuriOS file system instead of the running one.
 
 NAME=phosh-rotation-fixes
-REVISION=1.0
+REVISION=1.1
 PACKAGE=phosh
 VERSION=0.58.0-1+furios0+git20261019163634.bf5f21f.forky.production
 PATCHES=''
@@ -167,6 +167,39 @@ if text is not None:
 PY
 }
 
+# Several patches can replace the same file, only one at a time. Their records tell which one did, and
+# lead back to FuriLabs' file. No patch has to know the names of the others.
+ALL=$ROOT/var/lib/furios-patches
+holder() { # <path> <checksum>: another patch that put this file in place
+  for m in "$ALL"/*/manifest; do
+    if [ -f "$m" ] && [ "${m%/manifest}" != "$STATE" ] && awk -v p="$1" -v n="$2" '$3 == p && $2 == n { f = 1 } END { exit !f }' "$m"; then
+      basename "${m%/manifest}"
+      return
+    fi
+  done
+}
+origin() { # <path> <checksum> <to>: finds the original behind a file of ours, prints its checksum or unknown
+  s=$2
+  for a in 1 2 3 4 5; do
+    a=$(cat "$ALL"/*/manifest 2>/dev/null | awk -v p="$1" -v n="$s" '$3 == p && $2 == n && $1 != n { print $1; exit }')
+    [ -n "$a" ] || break
+    s=$a
+  done
+  for b in "$ALL"/*/original/"$(basename "$1").$(printf %.12s "$s")"; do
+    if [ "$(sum "$b")" = "$s" ]; then cp -p "$b" "$3"; echo "$s"; return; fi
+  done
+  echo unknown
+}
+release() { # what other patches wrote down about our files is out of date now
+  for m in "$ALL"/*/manifest; do
+    d=${m%/manifest}
+    if [ ! -f "$m" ] || [ "$d" = "$STATE" ]; then continue; fi
+    while read -r o n a; do grep -qF " $a " "$W/list" || echo "$o $n $a"; done < "$m" > "$W/rest"
+    if [ ! -s "$W/rest" ]; then rm -rf "$d"
+    elif ! cmp -s "$W/rest" "$m"; then cp "$W/rest" "$m"; fi
+  done
+}
+
 # look: compares one line of ITEMS with the phone. Sets st to original, similar (another version, the
 # patch applies), other (it does not apply), older (from an earlier revision of ours), missing or
 # patched, and orig and new to the checksums before and after. Results are in $W/orig and $W/new.
@@ -193,15 +226,22 @@ look() {
   elif [ "$kind" = file ]; then
     [ "$(sum "$HERE/$src")" = "$new" ] || die "$src is damaged or was changed, download it again."
     cp "$HERE/$src" "$n"
-    if [ "$cur" = "$new" ]; then st=patched
-    elif [ -n "$ours" ]; then st=older
+    known=$orig
+    rival=$(holder "$path" "$cur")
+    if [ "$cur" = "$new" ]; then st=patched rival=''
+    elif [ -n "$ours" ]; then st=older rival=''
+    elif [ -n "$rival" ]; then
+      orig=$(origin "$path" "$cur" "$o")
+      if [ "$orig" = "$known" ]; then st=rival; else st=other; fi
     elif [ "$cur" = "$orig" ]; then st=original
     elif [ "$cur" = absent ]; then st=missing
     else
       case " $OLDER " in *" $cur "*) st=older ;; *) st=other orig=$cur ;; esac
     fi
     case $st in patched|older)
-      if [ -n "$ours" ]; then orig=$ours
+      if [ -n "$ours" ]; then
+        orig=$(origin "$path" "$cur" "$o")
+        if [ "$orig" != "$ours" ]; then mend=yes; fi
       elif [ "$orig" != absent ]; then
         orig=unknown
         hook my_original "$o"
@@ -225,7 +265,7 @@ look() {
 }
 
 scan() { # looks at all files, writes $W/list and counts
-  total=0 patched=0 similar=0 other=0 missing=0 older=0
+  total=0 patched=0 similar=0 other=0 missing=0 older=0 rival='' mend=''
   : > "$W/list"
   while read -r kind src path mode orig new; do
     [ -n "$kind" ] || continue
@@ -273,6 +313,7 @@ show() {
       original) if [ "$orig" = absent ]; then a='new file'; else a='original'; fi ;;
       similar) a='another version, the patch applies' ;;
       other) if [ "$kind" = file ]; then a='another version'; else a='another version, the patch does NOT apply'; fi ;;
+      rival) a="from the patch $rival" ;;
       older) a="patched, ${had:+revision }${had:-an earlier revision}" ;;
       missing) a='NOT FOUND' ;;
       patched) a='patched' ;;
@@ -349,6 +390,12 @@ record() { # saves the originals and writes down the checksums, before anything 
   touch "$W/manifest"
   cp "$W/manifest" "$STATE/manifest.new"
   mv "$STATE/manifest.new" "$STATE/manifest"
+  if [ -n "$mend" ]; then      # a file of another patch had been saved as the original
+    for b in "$STATE"/original/*; do
+      a=${b##*.}
+      grep -q "^$a" "$STATE/manifest" || rm -f "$b"
+    done
+  fi
 }
 
 now() { echo "$(cat /proc/sys/kernel/random/boot_id) $(cut -d. -f1 /proc/uptime)"; }
@@ -391,13 +438,14 @@ do_check() {
   if all_done; then echo "Already patched."; return; fi
   judge
   if [ $older != 0 ]; then echo "OK, revision $REVISION can be installed over ${had:+revision }${had:-an earlier one}."
+  elif [ -n "$rival" ]; then echo "OK, the patch can be installed. It replaces $rival, no undo needed."
   else echo "OK, the patch can be installed."; fi
 }
 
 do_install() {
   scan
   show
-  if all_done && [ -f "$STATE/manifest" ]; then
+  if all_done && [ -f "$STATE/manifest" ] && [ -z "$mend" ]; then
     echo "$REVISION" > "$STATE/revision"
     echo "Already installed."
     return
@@ -420,7 +468,9 @@ do_install() {
   done < "$W/list"
   while read -r a; do rm -f "$ROOT$a"; done < "$W/old"
   echo "$REVISION" > "$STATE/revision"
+  release
   sync
+  if [ -n "$rival" ]; then echo "This replaces $rival."; fi
   echo "Installed, revision $REVISION. The original files are in ${STATE#"$ROOT"}."
   my_next install
 }
@@ -441,7 +491,12 @@ reverse() { awk '{ a[NR] = $0 } END { for (i = NR; i; i--) print a[i] }' "$1"; }
 do_undo() {
   hook my_check_undo
   scan
-  if [ ! -f "$STATE/manifest" ]; then
+  if [ -n "$rival" ]; then
+    rm -rf "$STATE"
+    echo "Not installed, nothing to undo. $rival is installed: use the patch.sh of that folder."
+    return
+  fi
+  if [ ! -f "$STATE/manifest" ] || [ -n "$mend" ]; then
     if [ $((patched + older)) = 0 ] && [ ! -s "$W/old" ]; then echo "Not installed, nothing to undo."; return; fi
     record patched
   fi
@@ -476,6 +531,7 @@ do_undo() {
   if [ -f "$STATE/folders" ]; then FOLDERS="$(reverse "$STATE/folders") $FOLDERS"; fi
   for a in $FOLDERS; do rmdir "$ROOT$a" 2>/dev/null || :; done
   rm -rf "$STATE"
+  release
   rmdir "$ROOT/var/lib/furios-patches" 2>/dev/null || :
   sync
   echo "Undone."
@@ -485,7 +541,9 @@ do_undo() {
 do_status() {
   scan
   show
-  if [ $older != 0 ] || [ -s "$W/dropped" ]; then
+  if [ -n "$rival" ]; then
+    a="not installed. $rival is installed instead: 'install' replaces it, no undo needed"
+  elif [ $older != 0 ] || [ -s "$W/dropped" ]; then
     a="${had:+revision }${had:-an earlier revision} is installed, this folder has $REVISION: 'install' replaces it, no undo needed"
   elif [ $patched = $total ]; then
     if [ -s "$W/old" ]; then a="installed, partly under old names: 'install' cleans that up"

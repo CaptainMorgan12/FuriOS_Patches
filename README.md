@@ -1,69 +1,105 @@
 # FuriOS_Patches
 
-Nine fixes for the FuriPhone FLX1s with FuriOS: Android that turns with the phone, a calm and correct Phosh when the screen turns, mobile signal, WiFi. Every patch is a folder with a script, its files and the diff, and can be undone.
+Fixes for the FuriPhone FLX1s with FuriOS. With them, Android apps rotate together with the phone, the screen turns without glitches, and mobile signal and Wi-Fi work reliably.
 
-**Unofficial, no guarantee, at your own risk.** Not made or checked by FuriLabs. Tested on one FLX1s with the versions below. If your versions match or are close, the patches will likely work, without guarantee.
+Each fix has its own folder. A small script installs it, and the same script can undo it.
 
-| Patch | Rev. | What it fixes | Applies to | Activate with |
-|---|---|---|---|---|
-| [android-rotation](android-rotation/) | 1.0 | Android turns with the phone, full screen and sharp | Andromeda on FLX1s, not Waydroid: own library, property and HIDL names | Android off before, on after |
-| [andromeda-composer-watchdog](andromeda-composer-watchdog/) | 1.0 | FuriOS kills Android's composer at every start | Andromeda, not Waydroid: the service exists only there | restart of the phone |
-| [android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) | 1.0 | shell crash while typing the password after a start | Andromeda, not Waydroid: own autostart service | nothing, works from the next start |
-| [phoc-rotation-fixes](phoc-rotation-fixes/) | 1.1 | app switcher pictures in landscape, flashing panels, black areas while the screen turns | FuriLabs' phoc on FLX1s | restart of the phone, or of the shell |
-| [phosh-rotation-fixes](phosh-rotation-fixes/) | 1.0 | rotation lock, stuck direction, half-turned cards | FuriLabs' phosh on FLX1s | restart of the phone, or of the shell |
-| [ofono2mm-signal-icon](ofono2mm-signal-icon/) | 1.0 | no signal and no "4G" after a start | FuriLabs' ofono2mm | restart of the phone |
-| [ofono2mm-band-71](ofono2mm-band-71/) | 1.0 | LTE band 71 | FuriLabs' ofono2mm, modem with band 71 | restart of the phone, then `enable` |
-| [signal-strength-scale](signal-strength-scale/) | 1.0 | too few signal bars for LTE | MediaTek radio configuration of the FLX1s | restart of the phone |
-| [wifi-dhcp-broadcast](wifi-dhcp-broadcast/) | 1.0 | WiFi gets no address | WiFi driver of the FLX1s | restart of the phone |
+**Unofficial, use at your own risk.** FuriLabs has neither made nor checked these patches. They were tested on one FLX1s with the versions listed below. On other versions they may work too, but there is no guarantee.
 
+**How they were made:** developed with the help of an AI (large language model), following requirements and decisions made by a person, who also tested the results on a real FLX1s. Automated tests ran on a PC that emulates FuriOS.
+
+## Which patch do I need?
+
+**Turning the screen**
+
+| Patch | Without it | With it | Restart |
+|---|---|---|---|
+| [android-rotation](android-rotation/) 1.0 | Android apps are cut off or fill only part of the screen when you turn the phone | They fill the screen in every direction and look sharp | Android |
+| [phoc-rotation-fixes](phoc-rotation-fixes/) 1.1 | Panels flash and parts of the screen turn black while it rotates | The last picture stays until everything is redrawn | Phone or shell |
+| [phosh-switcher-cards](phosh-switcher-cards/) 1.0 | The screen gets stuck in the wrong direction, the rotation lock is lost, apps lie on their side in the app switcher | All three fixed. Apps in the switcher are upright at once | Phone or shell |
+| [phosh-rotation-fixes](phosh-rotation-fixes/) 1.1 | As above | A smaller version: apps in the switcher correct themselves a little later | Phone or shell |
+
+**Android**
+
+| Patch | Without it | With it | Restart |
+|---|---|---|---|
+| [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0 | Android sometimes has no internet or restarts in part, because FuriOS stops its display program after every start | Android's display program keeps running | Phone |
+| [android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0 | The phone's interface can crash while you type your password after a restart | Android waits until you have finished typing | None |
+
+**Signal and Wi-Fi**
+
+| Patch | Without it | With it | Restart |
+|---|---|---|---|
+| [ofono2mm-signal-icon](ofono2mm-signal-icon/) 1.0 | The signal and "4G" icons are sometimes missing after a restart | They always appear | Phone |
+| [signal-strength-scale](signal-strength-scale/) 1.0 | One bar although LTE works well | Bars that match the real signal | Phone |
+| [ofono2mm-band-71](ofono2mm-band-71/) 1.0 | LTE band 71 (North America) is never used | It can be switched on | Phone, then `enable` |
+| [wifi-dhcp-broadcast](wifi-dhcp-broadcast/) 1.0 | Wi-Fi accepts the password but only connects after many tries | It connects at the first try | Phone |
+
+**Memory**
+
+| Patch | Without it | With it | Restart |
+|---|---|---|---|
+| [lean-wallpapers](lean-wallpapers/) 1.0 | GNOME's wallpapers have 4096 x 4096 pixels and take up to 256 MB of memory | The same pictures in the size of your screen, about 10 MB | None |
+
+All of them are made for the FLX1s, except lean-wallpapers: it works on any Debian-based phone with GNOME or Phosh. The two Android patches and android-rotation need Andromeda, the Android of FuriOS; they do not work with plain Waydroid.
 
 ## Install
 
-On the phone, in the terminal:
+Open the terminal on the phone:
 
 ```sh
 wget https://github.com/CaptainMorgan12/FuriOS_Patches/archive/refs/heads/main.zip
 unzip main.zip
 cd FuriOS_Patches-main/wifi-dhcp-broadcast     # the patch you want
-sh patch.sh check
+sh patch.sh check                              # does it fit? changes nothing
 sh patch.sh install
 ```
 
-Or download it with the browser ("Code", "Download ZIP"). With git: `git clone https://github.com/CaptainMorgan12/FuriOS_Patches.git` (needs a git that supports SHA-256 repositories). A single patch folder also works alone.
+You can also download the ZIP file with the browser ("Code", then "Download ZIP"), or use git: `git clone https://github.com/CaptainMorgan12/FuriOS_Patches.git` (needs a git version that supports SHA-256 repositories).
 
-Keep the folder together: `patch.sh` looks for its files (`patches/`, `prebuilt/`) next to itself; the folder can be anywhere.
+What the script does:
 
-- The script checks versions and checksums, saves the original files in `/var/lib/furios-patches`, then changes them. It asks for your password.
-- It offers the restart at the end, the default is No. **Several patches need only one restart, after the last one.** `--no-prompt` never asks.
-- Changed text files of another version: it tries the diff and installs only if every line fits. Packaged programs on another version: it stops; `--force` installs anyway, after a backup.
-- A newer revision of a patch installs over an older one, without an undo first; the saved FuriOS originals stay. `status` says which revision is installed. Changes: [CHANGELOG.md](CHANGELOG.md).
+- It checks whether your version fits. If not, it stops and changes nothing.
+- It saves the original files in `/var/lib/furios-patches` before it changes them.
+- It asks for your password, and at the end whether you want to restart. If you install several patches, restart only once, after the last one.
+- To update a patch, just install the newer revision over the old one. What has changed is in [CHANGELOG.md](CHANGELOG.md).
 
-## Which patches belong together
+Keep each folder complete. The script needs the files next to it.
 
-- android-rotation: install andromeda-composer-watchdog too, otherwise FuriOS kills this composer as well. It is best with phoc-rotation-fixes (pictures in landscape) and phosh-rotation-fixes (cards correct themselves).
-- android-rotation is made for a phoc older than 0.50. FuriOS' phoc is 0.44 inside, although the package says 0.58. If an update changes that, Android is upside down in landscape: set `persist.andromeda.invert_buffer_transform` to false, see its README.
-- The two ofono2mm patches work alone or together, in any order. All others are independent.
+For experts: if your version differs, text files are still patched as long as every line fits. For complete programs, `--force` installs anyway, after a backup. `--no-prompt` skips the question about the restart.
 
-## Tested with
+## Good to know
 
-| Component | Version | Physical FLX1s | On a PC |
+- **Install android-rotation together with andromeda-composer-watchdog.** Otherwise FuriOS stops this display program as well. It looks best with phoc-rotation-fixes and phosh-switcher-cards.
+- **Choose one: phosh-switcher-cards or phosh-rotation-fixes.** They replace the same file. You can install one over the other at any time.
+- **Android is upside down in landscape after a FuriOS update?** Then the new version turns the picture itself. Set `persist.andromeda.invert_buffer_transform` to false; the README of android-rotation explains how.
+- All other patches are independent of each other.
+
+## Undo and FuriOS updates
+
+`sh patch.sh undo` puts the original files back. `sh patch.sh status` shows whether a patch is active.
+
+A FuriOS update can replace a patched file with its own. Nothing breaks, but the old fault returns. After an update, run `status`, then `install` again.
+
+Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-broadcast and lean-wallpapers survive updates. For signal-strength-scale, the update keeps your version or asks you. Turn Android off before a FuriOS update if you use android-rotation.
+
+## What was tested
+
+| Component | Version | On a real FLX1s | On a PC |
 |---|---|---|---|
-| FuriOS | forky, VERSION 14.0, kernel 4.19.325-furiphone-radon | yes | packages and files only, emulated |
-| phoc | 0.58.0-1+furios1 (998aaee) | yes | our program emulated, and the same source built for the PC |
-| phosh | 0.58.0-1+furios0 (bf5f21f) | yes | our program emulated |
-| phosh, phoc | 0.59, with and without those of our source patches that fit | no | native, phoc and phosh built from Debian's source |
-| Composer | Android image 20-20250417 | yes | our library emulated, stand-in for Android |
-| Andromeda | 2.0.3 (92a235f) | yes | files only, Android not running |
-| ofono2mm | 1.9.1 (82d43ea) | yes | native, stand-in for oFono |
-| `patch.sh` | all nine patches | **no** | emulated FuriOS |
+| FuriOS | forky, VERSION 14.0, kernel 4.19.325-furiphone-radon | Yes | Packages and files only, emulated |
+| phoc | 0.58.0-1+furios1 (998aaee) | Yes | Emulated, and built for the PC from the same source |
+| phosh | 0.58.0-1+furios0 (bf5f21f) | Yes | Emulated |
+| phosh and phoc | 0.59, with and without the source patches that fit | No | Yes, built from Debian's source |
+| Android's display program (composer) | Android image 20-20250417 | Yes | Emulated, without a real Android |
+| Andromeda | 2.0.3 (92a235f) | Yes | Files only, Android not running |
+| ofono2mm | 1.9.1 (82d43ea) | Yes | Yes, without a real modem |
+| gnome-backgrounds | 51 | Yes | Yes, including two updates |
+| The scripts (`patch.sh`) | all | **Only lean-wallpapers, `install`** | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
 
-Emulated: FuriOS' arm64 packages and programs run by qemu on a PC, without FuriOS' kernel, start, screen, GPU and modem. Native: run directly on the PC. On the phone the same files, some under another name, were put in place by hand; the `patch.sh` scripts have not run on a phone yet.
+The other scripts have not run on a phone yet. There, the same files were put in place by hand.
 
-## Undo and updates
-
-`sh patch.sh undo` puts the original files back, `sh patch.sh status` shows the present state.
-
-A FuriOS update replaces patched files with its own; nothing breaks, the fault is back. Run `status` after an update, then `install` or `undo`. A new `install` then takes the new FuriOS file as the original, after the usual check. Exceptions: the files of android-rotation, android-autostart-wait-for-keyboard and wifi-dhcp-broadcast stay, and for signal-strength-scale the update keeps your version or asks. For android-rotation switch Android off before an update and run `status` after it.
+"Emulated" means that the programs of FuriOS ran on a PC, but without the phone's kernel, screen, graphics chip and modem.
 
 ## Environment
 
@@ -90,6 +126,6 @@ All of FuriLabs' repositories: [github.com/FuriLabs](https://github.com/FuriLabs
 
 ## For maintainers, licence
 
-Maintainers are welcome to take any of it under the licence of the project it belongs to; every README names repository, commit, file and cause.
+Maintainers are welcome to use any of this under the licence of the project it belongs to. Every README names the repository, commit, file and cause.
 
 The MIT licence in `LICENSE` covers only the scripts and texts of this project. The diffs and the prebuilt programs stay under the licence of the project they come from, for example GPL-3.0-or-later for phoc and phosh: [LICENSING.md](LICENSING.md).

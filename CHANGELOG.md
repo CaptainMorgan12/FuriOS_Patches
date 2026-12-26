@@ -2,6 +2,9 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-26 | lean-wallpapers | 1.0 | first release: GNOME's wallpapers in the size of the screen |
+| 2026-12-26 | phosh-switcher-cards | 1.0 | first release |
+| 2026-12-26 | phosh-rotation-fixes | 1.1 | script only, same program: can be exchanged with phosh-switcher-cards without an undo |
 | 2026-12-26 | phoc-rotation-fixes, phosh-rotation-fixes | | READMEs: results with phosh and phoc 0.59; correction: `panel-flash.patch` needs two names changed there |
 | 2026-12-25 | all READMEs | | what was tested on a phone and what on a PC |
 | 2026-12-25 | phoc-rotation-fixes | 1.1 | no black areas while the screen turns |
