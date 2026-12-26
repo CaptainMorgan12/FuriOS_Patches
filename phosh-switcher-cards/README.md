@@ -4,16 +4,20 @@ Apps in the app switcher stay upright when you turn the phone. The screen no lon
 
 **Works on:** FuriPhone FLX1s with FuriOS only. Made for and tested together with [android-rotation](../android-rotation/) and [phoc-rotation-fixes](../phoc-rotation-fixes/).
 
-**The problem:** after you turn the phone, Android apps in the background lie on their side in the app switcher. The phone's interface (phosh) takes new pictures of all apps at every turn, but Android only redraws the app in front.
+**The problem:** with android-rotation installed, Android apps in the background are stretched or lie on their side in the app switcher after you turn the phone. (Without it, Android does not turn at all, and its apps stay narrow.) The phone's interface (phosh) takes new pictures of all apps at every turn, but Android only redraws the app in front.
 
 **What the patch does:** it keeps two pictures of every open app, one upright and one in landscape, and shows the one that fits. They are taken while you use the app and deleted when you close it. While the phone is locked, no pictures are taken or shown.
 
 | | Without it | With it |
 |---|---|---|
-| Android apps in the switcher after a turn | On their side until you use them again | Upright at once, in every direction you have used them in |
+| Android apps in the switcher after a turn | Stretched or on their side until you use them again | Upright at once, in every direction you have used them in |
 | Turning while the switcher is open | The pictures change after a moment | They change at once |
 | Turning quickly | The screen sometimes stays in the wrong direction | It follows the phone |
 | Rotation lock in landscape | Sometimes lost after unlocking | It stays |
+
+![Before, with only android-rotation installed: stretched Android apps in the switcher. After: they are upright](../media/switcher-cards.png)
+
+*Top: only android-rotation is installed. Bottom: with this patch and phoc-rotation-fixes as well, which removes the black areas and the panel. Recorded on a PC, 10 times slower.*
 
 **Choose one:** this patch already contains the three fixes of [phosh-rotation-fixes](../phosh-rotation-fixes/). Install only one of the two.
 

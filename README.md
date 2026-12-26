@@ -2,6 +2,19 @@
 
 Fixes for the FuriPhone FLX1s with FuriOS. With them, Android apps rotate together with the phone, the screen turns without glitches, and mobile signal and Wi-Fi work reliably.
 
+![The app switcher while the phone is turned to landscape and back, before and after the patches, 10 times slower](media/rotation.webp)
+
+*The phone is turned with the app switcher open, 10 times slower. Left: FuriOS as it comes. Right: with [android-rotation](android-rotation/), [phoc-rotation-fixes](phoc-rotation-fixes/) and [phosh-switcher-cards](phosh-switcher-cards/). Watch as video: [before](media/rotation-before.mp4), [after](media/rotation-after.mp4).*
+
+<details>
+<summary>Four moments as a picture</summary>
+
+![Before: black areas, narrow Android apps and a panel that sweeps over the screen. After: none of these](media/rotation.png)
+
+</details>
+
+This was recorded on a PC that emulates FuriOS, with the same programs as on the phone. Android is replaced by a stand-in, and the phone's body and the apps are drawn. A real phone turns faster, and its timing can differ.
+
 Each fix has its own folder. A small script installs it, and the same script can undo it.
 
 **Unofficial, use at your own risk.** FuriLabs has neither made nor checked these patches. They were tested on one FLX1s with the versions listed below. On other versions they may work too, but there is no guarantee.
@@ -16,7 +29,7 @@ Each fix has its own folder. A small script installs it, and the same script can
 |---|---|---|---|
 | [android-rotation](android-rotation/) 1.0 | Android apps are cut off or fill only part of the screen when you turn the phone | They fill the screen in every direction and look sharp | Android |
 | [phoc-rotation-fixes](phoc-rotation-fixes/) 1.1 | Panels flash and parts of the screen turn black while it rotates | The last picture stays until everything is redrawn | Phone or shell |
-| [phosh-switcher-cards](phosh-switcher-cards/) 1.0 | The screen gets stuck in the wrong direction, the rotation lock is lost, apps lie on their side in the app switcher | All three fixed. Apps in the switcher are upright at once | Phone or shell |
+| [phosh-switcher-cards](phosh-switcher-cards/) 1.0 | The screen gets stuck in the wrong direction and the rotation lock is lost. With android-rotation, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once | Phone or shell |
 | [phosh-rotation-fixes](phosh-rotation-fixes/) 1.1 | As above | A smaller version: apps in the switcher correct themselves a little later | Phone or shell |
 
 **Android**

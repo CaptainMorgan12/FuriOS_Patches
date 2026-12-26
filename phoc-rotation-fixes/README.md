@@ -13,6 +13,10 @@ App switcher pictures the right way round, and no panels and no black areas whil
 **Before:** Android cards are wrong in landscape, panels flash at every turn to upright, and up to 99 % of the home screen is black while it turns upright (55 % with revision 1.0).  
 **After:** cards look like the app, folded panels stay hidden, and the last picture stays until everything visible is ready: 0 % black. Shares measured on a PC, the result confirmed on the phone.
 
+![Before: black areas and a panel that sweeps over the screen. After: none of these](../media/rotation.png)
+
+*Top: FuriOS as it comes. Bottom: with this patch, android-rotation and phosh-switcher-cards. Recorded on a PC, 10 times slower.*
+
 - [`patches/thumbnail.patch`](patches/thumbnail.patch): (1) app switcher pictures
 - [`patches/panel-flash.patch`](patches/panel-flash.patch): (2) panels at rest
 - [`patches/rotation-hold.patch`](patches/rotation-hold.patch): (3) black areas, new in 1.1
