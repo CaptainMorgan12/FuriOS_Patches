@@ -51,7 +51,7 @@ Keep the folder together: `patch.sh` looks for its files (`patches/`, `prebuilt/
 | FuriOS | forky, VERSION 14.0, kernel 4.19.325-furiphone-radon | yes | packages and files only, emulated |
 | phoc | 0.58.0-1+furios1 (998aaee) | yes | our program emulated, and the same source built for the PC |
 | phosh | 0.58.0-1+furios0 (bf5f21f) | yes | our program emulated |
-| phosh | 0.59, unpatched | no | native, together with our phoc |
+| phosh, phoc | 0.59, with and without those of our source patches that fit | no | native, phoc and phosh built from Debian's source |
 | Composer | Android image 20-20250417 | yes | our library emulated, stand-in for Android |
 | Andromeda | 2.0.3 (92a235f) | yes | files only, Android not running |
 | ofono2mm | 1.9.1 (82d43ea) | yes | native, stand-in for oFono |

@@ -2,6 +2,7 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-26 | phoc-rotation-fixes, phosh-rotation-fixes | | READMEs: results with phosh and phoc 0.59; correction: `panel-flash.patch` needs two names changed there |
 | 2026-12-25 | all READMEs | | what was tested on a phone and what on a PC |
 | 2026-12-25 | phoc-rotation-fixes | 1.1 | no black areas while the screen turns |
 | 2026-12-25 | all scripts | | no empty folder left in `/var/lib/furios-patches` when an original file is missing |
