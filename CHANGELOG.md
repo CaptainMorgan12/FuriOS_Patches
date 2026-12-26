@@ -2,6 +2,7 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-26 | all except android-rotation and wifi-dhcp-broadcast | | READMEs in plain English; programs and scripts unchanged |
 | 2026-12-26 | phoc-rotation-fixes, phosh-switcher-cards | | animation and pictures, before and after; correction: Android apps are stretched or on their side in the app switcher only with android-rotation, without it they stay narrow |
 | 2026-12-26 | lean-wallpapers | 1.0 | first release: GNOME's wallpapers in the size of the screen |
 | 2026-12-26 | phosh-switcher-cards | 1.0 | first release |

@@ -8,6 +8,8 @@ Apps in the app switcher stay upright when you turn the phone. The screen no lon
 
 **What the patch does:** it keeps two pictures of every open app, one upright and one in landscape, and shows the one that fits. They are taken while you use the app and deleted when you close it. While the phone is locked, no pictures are taken or shown.
 
+**Please note:** a card is meant to show which app is open, not what is in it right now.
+
 | | Without it | With it |
 |---|---|---|
 | Android apps in the switcher after a turn | Stretched or on their side until you use them again | Upright at once, in every direction you have used them in |
@@ -32,11 +34,11 @@ Lines with `-` are the original, lines with `+` are the patched version.
 
 ```sh
 cd phosh-switcher-cards
-sh patch.sh check      # looks whether it fits, changes nothing
+sh patch.sh check      # does it fit? changes nothing
 sh patch.sh install
 ```
 
-Keep the folder together: `patch.sh` looks for its files (`patches/`, `prebuilt/`) next to itself; the folder can be anywhere.
+Keep the folder complete: the script needs the files next to it.
 
 **Instead of phosh-rotation-fixes, not in addition.** Either one installs over the other, no undo needed. To go back to phosh-rotation-fixes use its revision 1.1 or newer; the script of 1.0 does not know this patch and stops.
 
@@ -58,7 +60,7 @@ sudo systemd-run --unit=phosh-undo --on-active=5min sh "$PWD/patch.sh" undo --no
 
 If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is undone after 5 minutes. If the screen is black: wait 5 minutes, then restart the phone with the power button.
 
-`sh patch.sh status` shows the present state.
+`sh patch.sh status` shows whether the patch is active.
 
 ## Limits
 
@@ -86,10 +88,13 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 | pictures taken per turn, 8 windows, switcher closed | 9 | 1 |
 | memory with 8 windows | 519 MiB | 526 MiB |
 
-## Notes
+## Good to know
 
+- The picture on a card is from an earlier moment while you were using the app. It is not renewed every time something changes in there. Android only draws the app in front, so a fresh picture of the others is not possible. Tap the card, and you see the current content.
 - phosh is also the lock screen: unlock once right after the restart to see that all is well.
 - `dpkg -V phosh` reports the file as changed. An update of `phosh` replaces it.
 - Another version of the package: the script stops. `--force` installs anyway, after a backup; the program may then not start.
 
-**For maintainers:** [FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c). Cause: `src/overview.c` `on_activity_resized()` takes a picture of every window at every turn, those in the background still have their old content in the new direction; `src/activity.c` `phosh_activity_set_thumbnail()` keeps only one. For 0.59.0 `switcher-cards.patch` needs a small change in `phosh_activity_set_thumbnail()`; the other three apply as they are.
+## For maintainers
+
+[FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c). Cause: `src/overview.c` `on_activity_resized()` takes a picture of every window at every turn, those in the background still have their old content in the new direction; `src/activity.c` `phosh_activity_set_thumbnail()` keeps only one. For 0.59.0 `switcher-cards.patch` needs a small change in `phosh_activity_set_thumbnail()`; the other three apply as they are.

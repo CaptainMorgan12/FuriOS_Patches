@@ -29,7 +29,7 @@ Each fix has its own folder. A small script installs it, and the same script can
 |---|---|---|---|
 | [android-rotation](android-rotation/) 1.0 | Android apps are cut off or fill only part of the screen when you turn the phone | They fill the screen in every direction and look sharp | Android |
 | [phoc-rotation-fixes](phoc-rotation-fixes/) 1.1 | Panels flash and parts of the screen turn black while it rotates | The last picture stays until everything is redrawn | Phone or shell |
-| [phosh-switcher-cards](phosh-switcher-cards/) 1.0 | The screen gets stuck in the wrong direction and the rotation lock is lost. With android-rotation, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once | Phone or shell |
+| [phosh-switcher-cards](phosh-switcher-cards/) 1.0 | The screen gets stuck in the wrong direction and the rotation lock is lost. With android-rotation, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once. | Phone or shell |
 | [phosh-rotation-fixes](phosh-rotation-fixes/) 1.1 | As above | A smaller version: apps in the switcher correct themselves a little later | Phone or shell |
 
 **Android**
@@ -85,6 +85,7 @@ For experts: if your version differs, text files are still patched as long as ev
 
 - **Install android-rotation together with andromeda-composer-watchdog.** Otherwise FuriOS stops this display program as well. It looks best with phoc-rotation-fixes and phosh-switcher-cards.
 - **Choose one: phosh-switcher-cards or phosh-rotation-fixes.** They replace the same file. You can install one over the other at any time.
+- **The cards in the app switcher show which app is open, not what is in it right now.** With phosh-switcher-cards, their pictures are from an earlier moment. Tap a card, and you see the current content.
 - **Android is upside down in landscape after a FuriOS update?** Then the new version turns the picture itself. Set `persist.andromeda.invert_buffer_transform` to false; the README of android-rotation explains how.
 - All other patches are independent of each other.
 

@@ -1,17 +1,16 @@
 # signal-strength-scale
 
-Signal bars for LTE that match the real signal.
+The signal bars show how good your LTE reception really is.
 
-**Applies to:** FuriPhone FLX1s. Values are for the FLX1s modem (MediaTek radio configuration of FuriOS).
+**Works on:** FuriPhone FLX1s only, because the values are made for its modem.
 
-**Problem:** with a usable LTE signal the phone shows one bar.
+**The problem:** the phone shows one bar, although LTE works well. It measures LTE reception with a scale that belongs to another kind of value (2G).
 
-**Cause:** ofono-binder-plugin converts the LTE value RSRP with the range -113…-51 dBm, which is the range of another value (RSSI, 2G).
+| | Without it | With it |
+|---|---|---|
+| Usable LTE reception (-102 dBm) | 18 %, one bar | 70 % |
 
-**Change:** one line in `/etc/ofono/binder.d/radio-interface-binder.conf`.
-
-**Before:** -102 dBm is shown as 18 %.  
-**After:** -102 dBm is shown as 70 %.
+**What the patch does:** it changes one line in `/etc/ofono/binder.d/radio-interface-binder.conf`.
 
 Lines with `-` are the original, lines with `+` are the patched version.
 
@@ -33,11 +32,11 @@ Lines with `-` are the original, lines with `+` are the patched version.
 
 ```sh
 cd signal-strength-scale
-sh patch.sh check      # looks whether it fits, changes nothing
+sh patch.sh check      # does it fit? changes nothing
 sh patch.sh install
 ```
 
-Keep the folder together: `patch.sh` looks for its files (`patches/`, `prebuilt/`) next to itself; the folder can be anywhere.
+Keep the folder complete: the script needs the files next to it.
 
 Then restart the phone; the script offers it.
 
@@ -47,9 +46,9 @@ Then restart the phone; the script offers it.
 sh patch.sh undo
 ```
 
-Puts the saved original back. Same restart as after the installation.
+This puts the saved original back. Then restart the phone, as after the installation.
 
-`sh patch.sh status` shows the present state.
+`sh patch.sh status` shows whether the patch is active.
 
 ## Environment
 
@@ -63,11 +62,13 @@ Puts the saved original back. Same restart as after the installation.
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: one restart, values as above.  
 **On a PC:** only the syntax of the file. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
-## Notes
+## Good to know
 
-- Display only, reception does not change.
-- 2G and 3G use the same range and read too high now.
-- Another version of the file: the script tries the diff and installs it only if every line fits, with a warning.
-- The file is a configuration file: an update keeps your version, or asks if FuriLabs changed it.
+- Only the display changes. Reception stays the same.
+- 2G and 3G use the same scale. Their bars now show too much.
+- A FuriOS update keeps your version of the file, or asks you if FuriLabs has changed it.
+- If your version of the file is a different one, the script tries the change anyway and installs it only if every line fits. It warns you then.
 
-**For maintainers:** [FuriLabs/adaptation-furiphone-radon@193c5f8](https://github.com/FuriLabs/adaptation-furiphone-radon/commit/193c5f8a46f8232c4f6a25293b6a87916fb4a670), `etc/ofono/binder.d/radio-interface-binder.conf`, `signalStrengthRange`: the value fits RSSI, but the plugin applies it to RSRP.
+## For maintainers
+
+[FuriLabs/adaptation-furiphone-radon@193c5f8](https://github.com/FuriLabs/adaptation-furiphone-radon/commit/193c5f8a46f8232c4f6a25293b6a87916fb4a670), `etc/ofono/binder.d/radio-interface-binder.conf`, `signalStrengthRange`: the value fits RSSI, but the plugin applies it to RSRP. The range -113…-51 dBm belongs to RSSI (2G); ofono-binder-plugin uses it to convert RSRP (LTE).

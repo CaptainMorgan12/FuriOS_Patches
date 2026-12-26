@@ -26,11 +26,11 @@ Lines with `-` are the original, lines with `+` are the patched version.
 
 ```sh
 cd phosh-rotation-fixes
-sh patch.sh check      # looks whether it fits, changes nothing
+sh patch.sh check      # does it fit? changes nothing
 sh patch.sh install
 ```
 
-Keep the folder together: `patch.sh` looks for its files (`patches/`, `prebuilt/`) next to itself; the folder can be anywhere.
+Keep the folder complete: the script needs the files next to it.
 
 Then restart the phone; the script offers it. Quicker is `sudo systemctl restart phosh.service`: it logs you out and closes all apps, the screen stays black for up to 15 seconds, and the first new session may end at once and start again by itself.
 
@@ -40,7 +40,7 @@ Then restart the phone; the script offers it. Quicker is `sudo systemctl restart
 sh patch.sh undo
 ```
 
-Puts the saved original back, then the same restart.
+This puts the saved original back. Then restart in the same way.
 
 If the screen stays black, the phone alone has no proven way back: it has no text console, and a restart starts the same file again. The script therefore checks first that the new program starts at all. Safety net, not tried on a phone: before restarting **only the shell**, run
 
@@ -50,7 +50,7 @@ sudo systemd-run --unit=phosh-undo --on-active=5min sh "$PWD/patch.sh" undo --no
 
 If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is undone after 5 minutes. If the screen is black: wait 5 minutes, then restart the phone with the power button.
 
-`sh patch.sh status` shows the present state.
+`sh patch.sh status` shows whether the patch is active.
 
 ## Environment
 
@@ -63,7 +63,7 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: rotation lock, quick turns, card of an Android app.  
 **On a PC:** `prebuilt/phosh` under emulation, with stand-ins for sensor and lock. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
-## Notes
+## Good to know
 
 - Installs over phosh-switcher-cards without an undo, and the other way round (from revision 1.1).
 - phosh is also the lock screen: unlock once right after the restart to see that all is well.
@@ -72,4 +72,6 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 - `dpkg -V phosh` reports the file as changed. An update of `phosh` replaces it.
 - Another version of the package: the script stops. `--force` installs anyway, after a backup; the program may then not start.
 
-**For maintainers:** [FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c). Causes: `src/rotation-manager.c` `on_lockscreen_manager_locked()`: `prelock_transform` is not reset, so an old value survives an unlock with automatic rotation; `on_monitor_configured()`: the sensor is not looked at again, so a new direction is dropped while a turn is still on its way; `src/overview.c` `on_toplevel_changed()`: ignored while the overview is open, although the first picture was taken before the app had redrawn. Upstream phosh has the same code in all three places, so the diffs may help on other phones after a rebuild. The three diffs also apply to 0.59.0 and to upstream main (8aea911, 2026-12-24) as they are. Tested with 0.59.0 on a PC, unpatched against patched: rotation lock lost after unlocking 4 of 19 checks against 0, stuck after quick turns 5 of 80 against 0, sideways card stays against corrects itself with the next title. Not tested on a phone.
+## For maintainers
+
+[FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c). Causes: `src/rotation-manager.c` `on_lockscreen_manager_locked()`: `prelock_transform` is not reset, so an old value survives an unlock with automatic rotation; `on_monitor_configured()`: the sensor is not looked at again, so a new direction is dropped while a turn is still on its way; `src/overview.c` `on_toplevel_changed()`: ignored while the overview is open, although the first picture was taken before the app had redrawn. Upstream phosh has the same code in all three places, so the diffs may help on other phones after a rebuild. The three diffs also apply to 0.59.0 and to upstream main (8aea911, 2026-12-24) as they are. Tested with 0.59.0 on a PC, unpatched against patched: rotation lock lost after unlocking 4 of 19 checks against 0, stuck after quick turns 5 of 80 against 0, sideways card stays against corrects itself with the next title. Not tested on a phone.
