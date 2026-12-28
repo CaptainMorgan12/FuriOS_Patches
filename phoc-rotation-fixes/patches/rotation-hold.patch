@@ -7,6 +7,11 @@ stays valid as long as nothing is drawn: keep it until the visible layer
 surfaces and views have committed the new size, for 1000 ms at most. Outputs
 with a fullscreen view are not held.
 
+A client that already has the requested size doesn't necessarily commit again
+after the ack, so compare the sizes first. And as the timeout isn't a wayland
+event, dispatch the scheduled frame right away: it would otherwise only be
+drawn with the next event, e.g. a touch.
+
 diff --git a/src/layer-surface.c b/src/layer-surface.c
 index 6585ddc..e23f3e6 100644
 --- a/src/layer-surface.c
@@ -40,7 +45,7 @@ index 72e9d64..abd7c20 100644
    float              alpha;
    guint              blur_radius;
 diff --git a/src/output.c b/src/output.c
-index ccb9bbc..c4b92ff 100644
+index ccb9bbc..e6bf8ea 100644
 --- a/src/output.c
 +++ b/src/output.c
 @@ -34,6 +34,7 @@
@@ -71,7 +76,7 @@ index ccb9bbc..c4b92ff 100644
    GQueue                *layer_surfaces[ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY + 1];
  } PhocOutputPrivate;
  
-@@ -502,6 +509,232 @@ get_frame_damage (PhocOutput *self, pixman_region32_t *frame_damage)
+@@ -502,6 +509,239 @@ get_frame_damage (PhocOutput *self, pixman_region32_t *frame_damage)
  }
  
  
@@ -82,6 +87,12 @@ index ccb9bbc..c4b92ff 100644
 +  struct wlr_layer_surface_v1 *wlr_layer_surface = layer_surface->layer_surface;
 +  struct wlr_surface *surface = wlr_layer_surface->surface;
 +
++  /* A client that already picked the right size has nothing to draw after the ack, so there
++   * might be no further commit */
++  if (surface->current.width == layer_surface->geo.width &&
++      surface->current.height == layer_surface->geo.height)
++    return TRUE;
++
 +  if (!wl_list_empty (&wlr_layer_surface->configure_list) ||
 +      wlr_layer_surface->pending.configure_serial != wlr_layer_surface->current.configure_serial)
 +    return FALSE;
@@ -89,9 +100,7 @@ index ccb9bbc..c4b92ff 100644
 +  /* The first commit after the ack can still have the old buffer. The new one isn't
 +   * necessarily of the requested size, e.g. if the content needs more room. */
 +  return surface->current.width != layer_surface->hold.width ||
-+         surface->current.height != layer_surface->hold.height ||
-+         (surface->current.width == layer_surface->geo.width &&
-+          surface->current.height == layer_surface->geo.height);
++         surface->current.height != layer_surface->hold.height;
 +}
 +
 +
@@ -163,6 +172,9 @@ index ccb9bbc..c4b92ff 100644
 +
 +  phoc_output_release_frame (self, TRUE);
 +  wlr_output_schedule_frame (self->wlr_output);
++  /* The frame is an idle source of the wayland event loop. Nothing wakes that up from here, so
++   * it would only be drawn with the next event, e.g. a touch. */
++  wl_event_loop_dispatch_idle (wl_display_get_event_loop (self->wlr_output->display));
 +
 +  return G_SOURCE_REMOVE;
 +}
@@ -304,7 +316,7 @@ index ccb9bbc..c4b92ff 100644
  PHOC_TRACE_NO_INLINE static void
  phoc_output_draw (PhocOutput *self)
  {
-@@ -645,11 +878,17 @@ phoc_output_handle_frame (struct wl_listener *listener, void *data)
+@@ -645,11 +885,17 @@ phoc_output_handle_frame (struct wl_listener *listener, void *data)
        wlr_output_schedule_frame (self->wlr_output);
    }
  
@@ -323,7 +335,7 @@ index ccb9bbc..c4b92ff 100644
    phoc_output_for_each_surface (self, surface_send_frame_done_iterator, &now, true);
  
    /* Want frame clock ticking as long as we have frame callbacks */
-@@ -691,7 +930,11 @@ phoc_output_handle_commit (struct wl_listener *listener, void *data)
+@@ -691,7 +937,11 @@ phoc_output_handle_commit (struct wl_listener *listener, void *data)
    if (event->state->committed & (WLR_OUTPUT_STATE_MODE |
                                   WLR_OUTPUT_STATE_SCALE |
                                   WLR_OUTPUT_STATE_TRANSFORM)) {
@@ -335,7 +347,7 @@ index ccb9bbc..c4b92ff 100644
    }
  
    if (event->state->committed & (WLR_OUTPUT_STATE_ENABLED |
-@@ -709,6 +952,10 @@ phoc_output_handle_commit (struct wl_listener *listener, void *data)
+@@ -709,6 +959,10 @@ phoc_output_handle_commit (struct wl_listener *listener, void *data)
      wlr_output_schedule_frame (self->wlr_output);
    }
  
@@ -346,7 +358,7 @@ index ccb9bbc..c4b92ff 100644
    if (event->state->committed & WLR_OUTPUT_STATE_ENABLED && self->wlr_output->enabled) {
      priv->gamma_lut_changed = TRUE;
      wlr_output_schedule_frame (self->wlr_output);
-@@ -1029,6 +1276,8 @@ phoc_output_finalize (GObject *object)
+@@ -1029,6 +1283,8 @@ phoc_output_finalize (GObject *object)
    if (priv->renderer)
      phoc_renderer_forget_output (priv->renderer, self);
  

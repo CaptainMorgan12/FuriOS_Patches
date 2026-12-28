@@ -28,7 +28,7 @@ Each fix has its own folder. A small script installs it, and the same script can
 | Patch | Without it | With it | Restart |
 |---|---|---|---|
 | [android-rotation](android-rotation/) 1.0 | Android apps are cut off or fill only part of the screen when you turn the phone | They fill the screen in every direction and look sharp | Android |
-| [phoc-rotation-fixes](phoc-rotation-fixes/) 1.1 | Panels flash and parts of the screen turn black while it rotates | The last picture stays until everything is redrawn | Phone or shell |
+| [phoc-rotation-fixes](phoc-rotation-fixes/) 1.2 | Panels flash and parts of the screen turn black while it rotates | The last picture stays until everything is redrawn | Phone or shell |
 | [phosh-switcher-cards](phosh-switcher-cards/) 1.0 | The screen gets stuck in the wrong direction and the rotation lock is lost. With android-rotation, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once. | Phone or shell |
 | [phosh-rotation-fixes](phosh-rotation-fixes/) 1.1 | As above | A smaller version: apps in the switcher correct themselves a little later | Phone or shell |
 

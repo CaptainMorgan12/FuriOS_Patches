@@ -22,7 +22,7 @@ The patch replaces one program, `/usr/bin/phoc`. The new one, `prebuilt/phoc`, i
 
 - [`patches/thumbnail.patch`](patches/thumbnail.patch): Android apps in the app switcher
 - [`patches/panel-flash.patch`](patches/panel-flash.patch): panels that sweep over the screen
-- [`patches/rotation-hold.patch`](patches/rotation-hold.patch): black areas, new in 1.1
+- [`patches/rotation-hold.patch`](patches/rotation-hold.patch): black areas, corrected in 1.2
 
 Lines with `-` are the original, lines with `+` are the patched version.
 
@@ -65,12 +65,13 @@ If all is well: `sudo systemctl stop phoc-undo.timer`, otherwise the patch is un
 | Source | [FuriLabs/phoc@998aaee](https://github.com/FuriLabs/phoc/commit/998aaeeb5db3eb74f040beb1523202780e8eb150) (phoc 0.44 inside, although the package says 0.58) |
 | wlroots | [FuriLabs/wlroots@9cdb7a0](https://github.com/FuriLabs/wlroots/commit/9cdb7a0) (0.17.4) |
 
-**On the phone:** FLX1s, FuriOS 14 forky, revision 1.0 on 2026-12-24, 1.1 on 2026-12-25: home screen, Linux apps, Android, app switcher, quick settings, lock screen.  
+**On the phone:** FLX1s, FuriOS 14 forky, revision 1.0 on 2026-12-24, 1.1 on 2026-12-25, 1.2 on 2026-12-28: home screen, Linux apps, Android, app switcher, quick settings, lock screen; with 1.2 also with the on-screen keyboard open.  
 **On a PC:** `prebuilt/phoc` under emulation, drawing in software; the black shares with the same source built for the PC and phosh 0.59. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
 ## Good to know
 
-- The last picture stays for 1 second at most. That happens only if a program hangs, or if you turn back and forth quickly. (Once in the log of the test phone, not noticed. The log then says "didn't adjust to the rotated output in time".)
+- **Revision 1.1 had a fault:** with the on-screen keyboard open, the screen could stay in the old direction until the next touch. 1.2 corrects it. `sh patch.sh install` replaces 1.1, no undo needed.
+- The last picture stays for 1 second at most. That happens only if a program hangs, or if you turn back and forth quickly. The log then says "didn't adjust to the rotated output in time".
 - Linux apps in full-screen mode can still show black areas.
 - If a finger rests on the bottom bar while the phone turns, the panel still slides once.
 - An update of `phoc` replaces the program, and the old faults return. Run `status` after an update, then `install` again. `dpkg -V phoc` reports the file as changed.
