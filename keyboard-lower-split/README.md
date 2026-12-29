@@ -23,6 +23,18 @@ A lower on-screen keyboard. In landscape it is split in two halves, so that the 
 - Portrait: about a tenth lower, not split.
 - Letters keep their size. Only the keys are lower or closer together.
 
+## All layouts
+
+Letters, word suggestions, terminal, numbers, emoji and a key held for more signs. The numbers above the pictures are the height of the keyboard.
+
+**Landscape**
+
+![Six layouts in landscape, on the left as in FuriOS, on the right lower and split](../media/keyboard-landscape-all.png)
+
+**Portrait**
+
+![The same six layouts in portrait, as in FuriOS and about a tenth lower with the patch](../media/keyboard-portrait-all.png)
+
 ## Install
 
 ```sh

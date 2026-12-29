@@ -2,7 +2,7 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
-| 2026-12-28 | keyboard-lower-split | 1.0 | first release: lower keyboard, split in landscape |
+| 2026-12-28 | keyboard-lower-split | 1.0 | first release: lower keyboard, split in landscape; pictures of all layouts |
 | 2026-12-28 | phoc-rotation-fixes | 1.2 | correction: with the on-screen keyboard open, the screen could stay in the old direction until the next touch |
 | 2026-12-26 | all except android-rotation and wifi-dhcp-broadcast | | READMEs in plain English; programs and scripts unchanged |
 | 2026-12-26 | phoc-rotation-fixes, phosh-switcher-cards | | animation and pictures, before and after; correction: Android apps are stretched or on their side in the app switcher only with android-rotation, without it they stay narrow |

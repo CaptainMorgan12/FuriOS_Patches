@@ -13,7 +13,11 @@ Fixes for the FuriPhone FLX1s with FuriOS. With them, Android apps rotate togeth
 
 </details>
 
-This was recorded on a PC that emulates FuriOS, with the same programs as on the phone. Android is replaced by a stand-in, and the phone's body and the apps are drawn. A real phone turns faster, and its timing can differ.
+The recording was made on a PC that emulates FuriOS, with the same programs as on the phone. Android is replaced by a stand-in, and the phone's body and the apps are drawn. A real phone turns faster, and its timing can differ.
+
+![The on-screen keyboard in landscape. Left: FuriOS, the keyboard hides the text field. Right: lower and split, the text field is visible](media/keyboard-landscape.png)
+
+*The on-screen keyboard in landscape. Left: FuriOS as it comes. Right: with [keyboard-lower-split](keyboard-lower-split/). All layouts, also in portrait: [pictures](keyboard-lower-split/README.md#all-layouts). Drawn on a PC with the same keyboard program.*
 
 Each fix has its own folder. A small script installs it, and the same script can undo it.
 
