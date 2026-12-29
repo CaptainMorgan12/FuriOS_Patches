@@ -65,7 +65,7 @@ If the screen stays black, the phone alone has no proven way back: a restart sta
 | Source | [FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c) |
 
 **On the phone:** one FLX1s, FuriOS 14 forky, since 2026-12-28: holding the bar in landscape works better, tried by hand.  
-**On a PC:** `prebuilt/phosh` under emulation: holding the bar in portrait and landscape. An earlier build with a bar of 42 px also passed the tests for turning, the lock screen and the app switcher. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** `prebuilt/phosh` under emulation: holding the bar in portrait and landscape. An earlier build with a bar of 42 px also passed the tests for turning, the lock screen and the app switcher. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## For maintainers
 

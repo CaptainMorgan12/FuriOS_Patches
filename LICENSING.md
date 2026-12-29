@@ -1,6 +1,6 @@
 # Licences
 
-- `LICENSE` (MIT) covers what was written for this project: the `patch.sh` scripts, `patches.sh` and the texts. lean-wallpapers consists only of these; it contains no pictures. The recordings in `media/` were made for this project too, with apps drawn for it; they show the interface of phosh. The pictures of the keyboard (`media/keyboard*.png`) were drawn with Stevia, GPL-3.0-or-later; the app in them is a stand-in made for this project.
+- `LICENSE` (MIT) covers what was written for this project: the `patch.sh` scripts, `patches.sh`, the two files of wifi-first-with-vpn and the texts. lean-wallpapers consists only of these; it contains no pictures. The recordings in `media/` were made for this project too, with apps drawn for it; they show the interface of phosh. The pictures of the keyboard (`media/keyboard*.png`) were drawn with Stevia, GPL-3.0-or-later; the app in them is a stand-in made for this project.
 - It does **not** cover the diffs in `patches/` and the programs in `prebuilt/`. They stay under the licence of the project they come from. Texts: [LICENSES](LICENSES/).
 
 | Folder | Comes from | Licence |

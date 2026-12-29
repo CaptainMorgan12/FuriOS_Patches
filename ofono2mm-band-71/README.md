@@ -62,7 +62,7 @@ This puts the saved original back. Restart the phone, as after the installation.
 | Source | [FuriLabs/ofono2mm@82d43ea](https://github.com/FuriLabs/ofono2mm/commit/82d43ea178977ee2bf90baa202720413d39a691e) |
 
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: after a restart the band is listed, then switched on with the call that `enable` uses. Still on after two more starts of the phone (2026-12-25).  
-**On a PC:** `enable` with a stand-in for the modem service. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** `enable` with a stand-in for the modem service. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## Good to know
 

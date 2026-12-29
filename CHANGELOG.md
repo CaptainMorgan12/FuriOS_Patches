@@ -2,6 +2,9 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-29 | wifi-first-with-vpn | 1.0 | first release: Wi-Fi is used before mobile data while a VPN is on |
+| 2026-12-29 | patches.sh | 1.1 | the menu is a table that fits a phone in portrait; checks again before `a` and `u`, so a refused patch can be tried again |
+| 2026-12-29 | all scripts | | "v1.0" instead of "revision 1.0"; what they do is unchanged |
 | 2026-12-29 | patches.sh | 1.0 | new: a menu for all patches; shows their state, installs or renews only what is needed, removes |
 | 2026-12-29 | phosh-home-bar-landscape | 1.0 | first release, optional: higher home bar in landscape |
 | 2026-12-29 | | | README: installation with the menu, unpacking installs nothing; which scripts have run on a phone |

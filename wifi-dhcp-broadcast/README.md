@@ -54,7 +54,7 @@ Removes the file. Same restart as after the installation.
 | Reads the setting | NetworkManager, property `ID_NET_DHCP_BROADCAST` |
 
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: one restart, address at the first try on 2.4 and 5 GHz.  
-**On a PC:** only the syntax of the rule. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** only the syntax of the rule. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## Notes
 

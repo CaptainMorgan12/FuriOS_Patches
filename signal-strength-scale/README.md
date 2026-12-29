@@ -60,7 +60,7 @@ This puts the saved original back. Then restart the phone, as after the installa
 | Also used | ofono 1.29+git8-12 (45d1d49), ofono-binder-plugin 1.1.28-2 (d89ff56) |
 
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: one restart, values as above.  
-**On a PC:** only the syntax of the file. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** only the syntax of the file. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## Good to know
 

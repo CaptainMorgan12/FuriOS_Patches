@@ -48,7 +48,7 @@ This puts the saved original back. Then restart the phone, as after the installa
 | Source | [FuriLabs/andromeda@92a235f](https://github.com/FuriLabs/andromeda/commit/92a235f3639bfe5a2813522fbd1a39b3a6611d6f) |
 
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: at least three starts of Android, a healthy composer was never killed.  
-**On a PC:** crashing and hanging composers, simulated; no running Android. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** crashing and hanging composers, simulated; no running Android. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## Good to know
 

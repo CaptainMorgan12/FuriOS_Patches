@@ -51,7 +51,7 @@ This puts the saved original back. Then restart the phone, as after the installa
 | Also used | python3-dbus-fast 4.3.0-1+furios0 (cd9c719), phosh 0.58.0 |
 
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: one restart, signal and "4G" at once, mobile data works.  
-**On a PC:** about 1300 runs of ofono2mm with a stand-in for oFono, phosh's own modem code and, for data, the real NetworkManager. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** about 1300 runs of ofono2mm with a stand-in for oFono, phosh's own modem code and, for data, the real NetworkManager. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## Good to know
 

@@ -57,6 +57,7 @@ Each fix has its own folder. A menu shows, installs and removes them: [Install](
 | [ofono2mm-signal-icon](ofono2mm-signal-icon/) 1.0 | The signal and "4G" icons are sometimes missing after a restart | They always appear | Phone |
 | [signal-strength-scale](signal-strength-scale/) 1.0 | One bar although LTE works well | Bars that match the real signal | Phone |
 | [ofono2mm-band-71](ofono2mm-band-71/) 1.0 | LTE band 71 (North America) is never used | It can be switched on | Phone, then `enable` |
+| [wifi-first-with-vpn](wifi-first-with-vpn/) 1.0 | With a VPN on, mobile data is used although Wi-Fi is connected | Wi-Fi is used first | No |
 | [wifi-dhcp-broadcast](wifi-dhcp-broadcast/) 1.0 | Wi-Fi accepts the password but only connects after many tries | It connects at the first try | Phone |
 
 **Memory**
@@ -79,22 +80,26 @@ sh FuriOS_Patches-main/patches.sh
 
 **Unpacking installs nothing.** The last line starts a menu. It shows every patch with its state:
 
-| Mark | Meaning |
+| State | Meaning |
 |---|---|
-| `ok` | Installed and up to date |
-| `renew` | An older revision, a damaged file, or replaced by a FuriOS update |
-| `-` | Not installed |
-| `!` | Does not fit, with the reason |
+| `ok v1.0` | Installed and up to date |
+| `update` | Older version, damaged, put in place by hand, or replaced by a FuriOS update |
+| `new` | Not installed |
+| `option` | Optional, only for some phones: see its README |
+| `in 3` | Not needed, number 3 contains it |
+| `reboot` | Installed, active after a restart |
+| `!` | Not possible now. The reason is below the table |
 
 | Input | What happens |
 |---|---|
-| `2` or `2 5` | Installs or renews these patches |
-| `a` | Installs all that is missing and renews what is needed. The rest stays as it is |
-| `u` | Renews only what is already installed |
-| `r 5` | Removes this patch, the original files come back |
-| `q` | Leaves. If needed, it asks once whether to restart |
+| `a` | Installs and updates all that is needed. What is up to date stays as it is |
+| `u` | Updates only what is already installed |
+| `2` or `2 5` | Installs or updates only these |
+| `r 5` | Removes number 5, the original files come back |
+| `c` | Checks again |
+| `q` | Quits. If needed, it asks once whether to restart |
 
-Optional patches are installed only when they are chosen by number. Of the three patches for the app switcher only one can be installed; choosing another one replaces it. For android-rotation, Android has to be off; otherwise it is left out, and the menu says so.
+Optional patches are installed only by number. Of the three for the app switcher (2, 3 and 4) only one can be installed; choosing another one replaces it. For android-rotation, "Auto start" and Android have to be off; if it was refused, switch them off and choose `a` again.
 
 To update later, run the same three lines again and choose `u`.
 
@@ -113,7 +118,7 @@ What the scripts do:
 
 - They check whether the version on the phone fits. If not, they stop and change nothing.
 - They save the original files in `/var/lib/furios-patches` before they change them.
-- They ask for the password. What has changed in newer revisions is in [CHANGELOG.md](CHANGELOG.md).
+- They ask for the password. What has changed in newer versions is in [CHANGELOG.md](CHANGELOG.md).
 
 Keep the folders complete. The scripts need the files next to them.
 
@@ -134,7 +139,7 @@ For experts: if your version differs, text files are still patched as long as ev
 
 A FuriOS update can replace a patched file with its own. Nothing breaks, but the old fault returns. After an update, start the menu and choose `u`.
 
-Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-broadcast and lean-wallpapers survive updates. For signal-strength-scale, the update keeps your version or asks you. Turn Android off before a FuriOS update if you use android-rotation.
+Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-broadcast, wifi-first-with-vpn and lean-wallpapers survive updates. For signal-strength-scale, the update keeps your version or asks you. Turn Android off before a FuriOS update if you use android-rotation.
 
 ## What was tested
 
@@ -149,10 +154,10 @@ Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-bro
 | ofono2mm | 1.9.1 (82d43ea) | Yes | Yes, without a real modem |
 | Keyboard (phosh-osk-stevia) | 0.57.0-2 | Yes | Emulated |
 | gnome-backgrounds | 51 | Yes | Yes, including two updates |
-| The scripts (`patch.sh`) | all | **Only lean-wallpapers and wifi-dhcp-broadcast, `install`** | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
-| The menu (`patches.sh`) | 1.0 | No | Yes, in an emulated FuriOS: everything missing, an older revision, files put in place by hand, a damaged file |
+| The scripts (`patch.sh`) | all | **`install` of all except android-rotation, phosh-switcher-cards, phosh-rotation-fixes and wifi-first-with-vpn.** `undo` of none | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
+| The menu (`patches.sh`) | 1.1 | Version 1.0, install; the table of 1.1 not yet | Yes, in an emulated FuriOS: everything missing, an older version, files put in place by hand, a damaged file |
 
-The other scripts have not run on a phone yet. There, the same files were put in place by hand.
+On that phone most files were already in place by hand, so the scripts mainly took them over. The files of android-rotation were put in place by hand.
 
 "Emulated" means that the programs of FuriOS ran on a PC, but without the phone's kernel, screen, graphics chip and modem.
 

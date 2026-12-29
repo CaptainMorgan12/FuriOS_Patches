@@ -1,0 +1,42 @@
+NetworkManager: Let the connectivity check work on Wi-Fi while a VPN is on
+
+The check looks up its address on the link it tests. A VPN that takes all name lookups leaves no
+name server for that link, so the check ends with "LIMITED; resolve-error", the route of the Wi-Fi
+gets 20000 on top of its metric and mobile data is preferred. Allow the lookup of this one address
+on Wi-Fi, in the active connection only. Check every 90 s instead of 300 s.
+
+diff --git a/etc/NetworkManager/dispatcher.d/90-furios-patches-wifi-check b/etc/NetworkManager/dispatcher.d/90-furios-patches-wifi-check
+new file mode 100755
+--- /dev/null
++++ b/etc/NetworkManager/dispatcher.d/90-furios-patches-wifi-check
+@@ -0,0 +1,21 @@
++#!/bin/sh
++# From FuriOS_Patches, wifi-first-with-vpn.
++# NetworkManager tests every connection with one small web address. While a VPN takes all name
++# lookups, that address cannot be looked up on the Wi-Fi link: the test fails, the Wi-Fi counts as
++# "limited" and mobile data is preferred. This allows the lookup of that one address on Wi-Fi.
++# All other names stay with the VPN. It is set in the active connection only and is gone when the
++# Wi-Fi disconnects; the saved profile stays as it is. Runs only when the network changes.
++case "$2" in up|vpn-up|vpn-down|dns-change|dhcp4-change|reapply) ;; *) exit 0 ;; esac
++N=org.freedesktop.NetworkManager P=/org/freedesktop/NetworkManager
++host=$(busctl get-property $N $P $N ConnectivityCheckUri 2>/dev/null | sed -n 's#^s "[a-z]*://\([^/:"]*\).*#\1#p')
++[ -n "$host" ] || exit 0
++changed=
++for d in $(nmcli -t -f DEVICE,TYPE,STATE device 2>/dev/null | sed -n 's/^\([^:]*\):wifi:connected.*/\1/p'); do
++  case " $(resolvectl domain "$d" 2>/dev/null | sed 's/^[^)]*): *//') " in *" ~$host "*) continue ;; esac
++  # A VPN with a negative DNS priority shuts this out: it is set, but without effect. Setting it calls this script again, so only once
++  p=$(nmcli -g GENERAL.DBUS-PATH device show "$d" 2>/dev/null)
++  busctl call $N "$p" $N.Device GetAppliedConnection u 0 2>/dev/null | grep -qF "\"~$host\"" && continue
++  nmcli device modify "$d" +ipv4.dns-search "~$host" > /dev/null 2>&1 && changed=1
++done
++[ -z "$changed" ] || { sleep 1; busctl call $N $P $N CheckConnectivity > /dev/null 2>&1; }
++exit 0
+diff --git a/etc/NetworkManager/conf.d/90-furios-patches-check-interval.conf b/etc/NetworkManager/conf.d/90-furios-patches-check-interval.conf
+new file mode 100644
+--- /dev/null
++++ b/etc/NetworkManager/conf.d/90-furios-patches-check-interval.conf
+@@ -0,0 +1,4 @@
++# From FuriOS_Patches, wifi-first-with-vpn. How often NetworkManager tests whether a connection
++# has internet, in seconds. Without this file: 300
++[connectivity]
++interval=90

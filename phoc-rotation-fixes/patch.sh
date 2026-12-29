@@ -266,7 +266,7 @@ LIST
 }
 
 show() {
-  echo "$NAME, revision $REVISION"
+  echo "$NAME v$REVISION"
   v=$(version "$PACKAGE")
   if [ "$v" = "$VERSION" ]; then echo "Package $PACKAGE $v: the version this was made for."
   else echo "Package $PACKAGE ${v:-is not installed}. This was made for $VERSION."; fi
@@ -275,14 +275,14 @@ show() {
       original) if [ "$orig" = absent ]; then a='new file'; else a='original'; fi ;;
       similar) a='another version, the patch applies' ;;
       other) if [ "$kind" = file ]; then a='another version'; else a='another version, the patch does NOT apply'; fi ;;
-      older) a="patched, ${had:+revision }${had:-an earlier revision}" ;;
+      older) a="patched, ${had:+v}${had:-an earlier version}" ;;
       missing) a='NOT FOUND' ;;
       patched) a='patched' ;;
     esac
     echo "  $path: $a"
   done < "$W/list"
   while read -r a; do echo "  $a: from an earlier version of this patch"; done < "$W/old"
-  while read -r o n a; do echo "  $a: from revision $had, no longer needed"; done < "$W/dropped"
+  while read -r o n a; do echo "  $a: from v$had, no longer needed"; done < "$W/dropped"
 }
 
 present() { [ -n "$(version "$PACKAGE")" ] || die "the package $PACKAGE is not installed.${NEEDS:+ $NEEDS}"; }
@@ -392,7 +392,7 @@ do_check() {
   hook my_check
   if all_done; then echo "Already patched."; return; fi
   judge
-  if [ $older != 0 ]; then echo "OK, revision $REVISION can be installed over ${had:+revision }${had:-an earlier one}."
+  if [ $older != 0 ]; then echo "OK, v$REVISION can be installed over ${had:+v}${had:-an earlier version}."
   else echo "OK, the patch can be installed."; fi
 }
 
@@ -423,7 +423,7 @@ do_install() {
   while read -r a; do rm -f "$ROOT$a"; done < "$W/old"
   echo "$REVISION" > "$STATE/revision"
   sync
-  echo "Installed, revision $REVISION. The original files are in ${STATE#"$ROOT"}."
+  echo "Installed, v$REVISION. The original files are in ${STATE#"$ROOT"}."
   my_next install
 }
 
@@ -488,11 +488,11 @@ do_status() {
   scan
   show
   if [ $older != 0 ] || [ -s "$W/dropped" ]; then
-    a="${had:+revision }${had:-an earlier revision} is installed, this folder has $REVISION: 'install' replaces it, no undo needed"
+    a="${had:+v}${had:-an earlier version} is installed, this folder has v$REVISION: 'install' replaces it, no undo needed"
   elif [ $patched = $total ]; then
     if [ -s "$W/old" ]; then a="installed, partly under old names: 'install' cleans that up"
     elif [ ! -f "$STATE/manifest" ]; then a="installed, but not by this script: 'install' takes it over, 'undo' removes it"
-    else a="installed, revision ${had:-$REVISION}"; fi
+    else a="installed, v${had:-$REVISION}"; fi
     b=$(hook my_active)
     if [ -n "$b" ]; then a="$a, $b"
     elif waiting; then a="$a, active after a restart"; fi

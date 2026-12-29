@@ -91,7 +91,7 @@ The commands need a working keyboard. If it does not appear, the way back is a l
 | Source | [World/Phosh/stevia, v0.57.0](https://gitlab.gnome.org/World/Phosh/stevia/-/tree/v0.57.0), as packaged by Debian |
 
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-28: letters, emoji and terminal in portrait and landscape, turning with the keyboard open. That build had the same changes, but no Varnam input (Malayalam).  
-**On a PC:** `prebuilt/phosh-osk-stevia` under emulation, portrait and landscape. The tests of Stevia with these changes: 75 of 75 passed. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** `prebuilt/phosh-osk-stevia` under emulation, portrait and landscape. The tests of Stevia with these changes: 75 of 75 passed. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## For maintainers
 

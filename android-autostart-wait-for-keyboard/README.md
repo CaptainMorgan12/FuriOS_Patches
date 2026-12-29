@@ -47,7 +47,7 @@ This removes the two files. It takes effect with the next start of the phone.
 | Keyboard | phosh-osk-stevia 0.57.0-2 (D-Bus `sm.puri.OSK0`) |
 
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: two starts of the phone with the keyboard unfolded, no crash.  
-**On a PC:** 11 cases with stand-ins for shell and keyboard. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** 11 cases with stand-ins for shell and keyboard. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## Good to know
 

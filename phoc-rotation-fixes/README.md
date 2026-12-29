@@ -66,7 +66,7 @@ If all is well: `sudo systemctl stop phoc-undo.timer`, otherwise the patch is un
 | wlroots | [FuriLabs/wlroots@9cdb7a0](https://github.com/FuriLabs/wlroots/commit/9cdb7a0) (0.17.4) |
 
 **On the phone:** FLX1s, FuriOS 14 forky, revision 1.0 on 2026-12-24, 1.1 on 2026-12-25, 1.2 on 2026-12-28: home screen, Linux apps, Android, app switcher, quick settings, lock screen; with 1.2 also with the on-screen keyboard open.  
-**On a PC:** `prebuilt/phoc` under emulation, drawing in software; the black shares with the same source built for the PC and phosh 0.59. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** `prebuilt/phoc` under emulation, drawing in software; the black shares with the same source built for the PC and phosh 0.59. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## Good to know
 
