@@ -1,0 +1,94 @@
+home: No on-screen keyboard for Android apps
+
+Android has its own keyboard and gets no input from the one of the shell. Holding the home bar over
+an Android app opened that one unseen behind the window, and it showed up again with the overview.
+Don't open it there, and fold it when an Android app comes to the front. It still opens for the
+search in the overview. Applies after later-pictures.patch.
+
+diff --git a/src/home.c b/src/home.c
+--- a/src/home.c
++++ b/src/home.c
+@@ -391,6 +391,11 @@
+ 
+   gtk_gesture_set_state ((self->click_gesture), GTK_EVENT_SEQUENCE_DENIED);
+ 
++  /* Android has its own keyboard and doesn't get any input from ours */
++  if (self->state != PHOSH_HOME_STATE_UNFOLDED && !osk_current_state &&
++      phosh_overview_is_android_focused (self->overview))
++    osk_is_available = FALSE;
++
+   if (osk_is_available) {
+     osk_new_state = !osk_current_state;
+     on_powerbar_action_ended (self);
+@@ -642,6 +647,8 @@
+     self->unfolding = FALSE;
+     phosh_home_set_background_alpha (self, 0.0);
+     phosh_overview_set_active_activity_opacity (self->overview, 1.0);
++    if (phosh_overview_is_android_focused (self->overview))
++      fold_osk ();
+     g_clear_pointer (&self->thumbnail_overlay, phosh_cp_widget_destroy);
+     break;
+   case PHOSH_DRAG_SURFACE_STATE_DRAGGED:
+diff --git a/src/overview.c b/src/overview.c
+--- a/src/overview.c
++++ b/src/overview.c
+@@ -13,6 +13,7 @@
+ 
+ #include "activity.h"
+ #include "app-grid.h"
++#include "osk-manager.h"
+ #include "overview.h"
+ #include "phosh-wayland.h"
+ #include "shell-priv.h"
+@@ -123,6 +124,7 @@
+ set_focused_activity (PhoshOverview *self, PhoshActivity *activity)
+ {
+   PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++  PhoshShell *shell = phosh_shell_get_default ();
+ 
+   if (priv->activity == activity)
+     return;
+@@ -144,6 +146,12 @@
+   priv->settled_at = 0;
+   if (activity && g_object_steal_data (G_OBJECT (activity), "rotated-in-background"))
+     unsettle (self, SETTLE_TIME_WAKEUP);
++
++  /* Android has its own keyboard, ours would stay open unseen behind the window. The unfolded overview
++   * needs it for the search, it's folded together with that then. */
++  if (activity && is_android (activity) && !phosh_shell_get_locked (shell) &&
++      !(phosh_shell_get_state (shell) & PHOSH_STATE_OVERVIEW))
++    phosh_osk_manager_set_visible (phosh_shell_get_osk_manager (shell), FALSE);
+ }
+ 
+ 
+@@ -1200,6 +1208,19 @@
+ }
+ 
+ 
++gboolean
++phosh_overview_is_android_focused (PhoshOverview *self)
++{
++  PhoshOverviewPrivate *priv;
++
++  g_return_val_if_fail (PHOSH_IS_OVERVIEW (self), FALSE);
++
++  priv = phosh_overview_get_instance_private (self);
++
++  return priv->activity && is_android (priv->activity);
++}
++
++
+ PhoshToplevel *
+ phosh_overview_get_toplevel_from_activity (PhoshOverview *self, PhoshActivity *activity)
+ {
+diff --git a/src/overview.h b/src/overview.h
+--- a/src/overview.h
++++ b/src/overview.h
+@@ -29,6 +29,7 @@
+ PhoshAppGrid *phosh_overview_get_app_grid (PhoshOverview *self);
+ void         phosh_overview_set_active_activity_opacity (PhoshOverview *self, double progress);
+ PhoshToplevel *phosh_overview_get_focused_toplevel (PhoshOverview *self);
++gboolean       phosh_overview_is_android_focused (PhoshOverview *self);
+ PhoshToplevel *phosh_overview_get_toplevel_from_activity (PhoshOverview *self,
+                                                           PhoshActivity *activity);
+ gboolean       phosh_overview_get_focused_activity_rect (PhoshOverview *self,

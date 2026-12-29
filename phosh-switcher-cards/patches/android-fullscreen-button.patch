@@ -1,0 +1,44 @@
+activity: No button to leave fullscreen for Android apps
+
+Windows of Android are always fullscreen, the button didn't do anything there. Applies after
+card-width.patch.
+
+diff --git a/src/activity.c b/src/activity.c
+--- a/src/activity.c
++++ b/src/activity.c
+@@ -90,6 +90,18 @@
+ G_DEFINE_TYPE_WITH_PRIVATE (PhoshActivity, phosh_activity, GTK_TYPE_EVENT_BOX)
+ 
+ 
++/* Android's windows are always fullscreen, there's no other state to go to */
++static void
++update_unfullscreen (PhoshActivity *self)
++{
++  PhoshActivityPrivate *priv = phosh_activity_get_instance_private (self);
++  gboolean android = priv->app_id && g_str_has_prefix (priv->app_id, "android.");
++
++  gtk_revealer_set_reveal_child (GTK_REVEALER (priv->revealer_unfullscreen),
++                                 priv->fullscreen && !android);
++}
++
++
+ static void
+ set_fullscreen (PhoshActivity *self, gboolean fullscreen)
+ {
+@@ -98,7 +110,7 @@
+   priv->fullscreen = fullscreen;
+   phosh_util_toggle_style_class (GTK_WIDGET (self), "phosh-fullscreen", priv->fullscreen);
+ 
+-  gtk_revealer_set_reveal_child (GTK_REVEALER (priv->revealer_unfullscreen), priv->fullscreen);
++  update_unfullscreen (self);
+ }
+ 
+ 
+@@ -429,6 +441,7 @@
+   }
+ 
+   phosh_util_toggle_style_class (GTK_WIDGET (self), "phosh-empty", TRUE);
++  update_unfullscreen (self);
+ 
+   G_OBJECT_CLASS (phosh_activity_parent_class)->constructed (object);
+ }

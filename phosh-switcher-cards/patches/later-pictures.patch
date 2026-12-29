@@ -1,0 +1,259 @@
+overview: Take the picture of a card again when the first one was too early
+
+Pictures that were taken at a bad moment stayed on their card. With the on-screen keyboard open a
+window is too low: fold the keyboard once the overview is unfolded, and try again until the picture
+has the size of the card. Android rotates its content with an animation: keep the picture there is
+while that runs, also if another app is opened meanwhile. Some windows, e.g. those with an embedded
+web page, need more than 0.7 s to draw everything for a new size: wait 1 s, and have another look 1.2
+and 3.2 s after a rotation. Applies after android-fullscreen-button.patch.
+
+diff --git a/src/home.c b/src/home.c
+--- a/src/home.c
++++ b/src/home.c
+@@ -602,6 +602,18 @@
+ }
+ 
+ 
++/* The keyboard isn't visible below the overview but still takes room from the windows, so they'd
++ * look cut off there */
++static void
++fold_osk (void)
++{
++  PhoshOskManager *osk = phosh_shell_get_osk_manager (phosh_shell_get_default ());
++
++  if (phosh_osk_manager_get_visible (osk))
++    phosh_osk_manager_set_visible (osk, FALSE);
++}
++
++
+ static void
+ on_drag_state_changed (PhoshHome *self)
+ {
+@@ -616,6 +628,7 @@
+     state = PHOSH_HOME_STATE_UNFOLDED;
+     self->unfolding = FALSE;
+     kbd_interactivity = TRUE;
++    fold_osk ();
+     if (self->focus_app_search) {
+       phosh_overview_focus_app_search (self->overview);
+       self->focus_app_search = FALSE;
+diff --git a/src/overview.c b/src/overview.c
+--- a/src/overview.c
++++ b/src/overview.c
+@@ -64,6 +64,10 @@
+   PhoshSplashManager *splash_manager;  /* unowned */
+ 
+   gint64              settled_at;      /* when the focused window shows its final content */
++  gint64              rotated_at;
++  guint               retries;         /* for a thumbnail of the focused window */
++  guint               retry_id;
++  guint               follow_up_id;    /* later thumbnails after a rotation */
+ 
+   int has_activities;
+ } PhoshOverviewPrivate;
+@@ -78,9 +82,18 @@
+ 
+ /* Time until a window shows its final content after a rotation. The title of Android applications is
+  * updated then, so they get a new thumbnail if they aren't done yet. */
+-#define SETTLE_TIME (700 * G_TIME_SPAN_MILLISECOND)
++#define SETTLE_TIME (1000 * G_TIME_SPAN_MILLISECOND)
+ /* The same if it was in the background or locked meanwhile: Android only draws in the foreground */
+ #define SETTLE_TIME_WAKEUP (3 * G_TIME_SPAN_SECOND)
++/* An app that was left in this time after a rotation might not have finished that */
++#define LEAVE_TIME (2500 * G_TIME_SPAN_MILLISECOND)
++/* Some windows take longer than SETTLE_TIME to draw everything for a new size, e.g. embedded web
++ * pages. So have another look, two times. */
++#define FOLLOW_UP_MS 1200
++#define FOLLOW_UP_LAST_MS 2000
++/* How often and after which time (once, twice, ... this) to try again for a thumbnail that fits */
++#define RETRY_MAX 5
++#define RETRY_DELAY_MS 400
+ 
+ 
+ static void           on_activity_clicked (PhoshOverview *self, PhoshActivity *activity);
+@@ -97,6 +110,15 @@
+ }
+ 
+ 
++static gboolean
++is_android (PhoshActivity *activity)
++{
++  const char *app_id = phosh_activity_get_app_id (activity);
++
++  return app_id && g_str_has_prefix (app_id, "android.");
++}
++
++
+ static void
+ set_focused_activity (PhoshOverview *self, PhoshActivity *activity)
+ {
+@@ -105,6 +127,15 @@
+   if (priv->activity == activity)
+     return;
+ 
++  /* Android rotates its content with an animation. A window that's left meanwhile keeps showing a
++   * frame of that until it's in front again. The next one might take a while to show up. */
++  if (priv->activity && is_android (priv->activity) &&
++      !phosh_activity_has_usable_thumbnail (priv->activity) &&
++      g_get_monotonic_time () < priv->rotated_at + LEAVE_TIME)
++    g_object_set_data (G_OBJECT (priv->activity), "half-rotated", GINT_TO_POINTER (TRUE));
++  if (activity)
++    g_object_set_data (G_OBJECT (activity), "half-rotated", NULL);
++
+   /* Last chance to get one of the window that was in front until now */
+   if (priv->activity && !phosh_activity_has_usable_thumbnail (priv->activity))
+     request_thumbnail (self, priv->activity, g_object_get_data (G_OBJECT (priv->activity), "toplevel"));
+@@ -439,9 +470,42 @@
+ }
+ 
+ 
++static gboolean
++on_retry_timeout (gpointer data)
++{
++  PhoshOverview *self = PHOSH_OVERVIEW (data);
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++
++  priv->retry_id = 0;
++  if (priv->activity && !phosh_activity_has_usable_thumbnail (priv->activity)) {
++    request_thumbnail (self, priv->activity,
++                       g_object_get_data (G_OBJECT (priv->activity), "toplevel"));
++  }
++
++  return G_SOURCE_REMOVE;
++}
++
++
++/* While the on screen keyboard is open a window is too low for its card. The keyboard is gone soon
++ * after the overview starts to unfold but nobody tells when the window has its full height again. */
++static void
++retry_thumbnail (PhoshOverview *self, PhoshActivity *activity)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++
++  if (activity != priv->activity || priv->retry_id || priv->retries >= RETRY_MAX ||
++      phosh_activity_has_usable_thumbnail (activity))
++    return;
++
++  priv->retries++;
++  priv->retry_id = g_timeout_add (priv->retries * RETRY_DELAY_MS, on_retry_timeout, self);
++}
++
++
+ static void
+ on_thumbnail_ready_changed (PhoshThumbnail *thumbnail, GParamSpec *pspec, PhoshActivity *activity)
+ {
++  GtkWidget *overview;
+   gboolean settled = !!g_object_get_data (G_OBJECT (thumbnail), "settled");
+ 
+   g_return_if_fail (PHOSH_IS_THUMBNAIL (thumbnail));
+@@ -451,6 +515,10 @@
+     phosh_activity_set_thumbnail (activity, thumbnail, settled);
+ 
+   g_object_set_data (G_OBJECT (activity), settled ? "settled-thumbnail" : "thumbnail", NULL);
++
++  overview = gtk_widget_get_ancestor (GTK_WIDGET (activity), PHOSH_TYPE_OVERVIEW);
++  if (overview)
++    retry_thumbnail (PHOSH_OVERVIEW (overview), activity);
+ }
+ 
+ 
+@@ -472,6 +540,13 @@
+       (!settled && phosh_activity_has_usable_thumbnail (activity)))
+     return;
+ 
++  /* Any other picture is better than one of an animation. When it's left the time is up at times
++   * but the window still shows it. */
++  if (phosh_activity_get_has_thumbnail (activity) &&
++      (g_object_get_data (G_OBJECT (activity), "half-rotated") ||
++       (!settled && activity == priv->activity && is_android (activity))))
++    return;
++
+   scale = gtk_widget_get_scale_factor (GTK_WIDGET (activity));
+   phosh_activity_get_thumbnail_allocation (activity, &allocation);
+   thumbnail = phosh_toplevel_thumbnail_new_from_toplevel (toplevel, allocation.width * scale,
+@@ -683,6 +758,32 @@
+ }
+ 
+ 
++static gboolean
++on_last_follow_up (gpointer data)
++{
++  PhoshOverview *self = PHOSH_OVERVIEW (data);
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++
++  priv->follow_up_id = 0;
++  if (priv->activity)
++    request_thumbnail (self, priv->activity, g_object_get_data (G_OBJECT (priv->activity), "toplevel"));
++
++  return G_SOURCE_REMOVE;
++}
++
++
++static gboolean
++on_follow_up (gpointer data)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (PHOSH_OVERVIEW (data));
++
++  on_last_follow_up (data);
++  priv->follow_up_id = g_timeout_add (FOLLOW_UP_LAST_MS, on_last_follow_up, data);
++
++  return G_SOURCE_REMOVE;
++}
++
++
+ static void
+ on_rotated (PhoshOverview *self)
+ {
+@@ -690,6 +791,9 @@
+   g_autoptr (GList) children = NULL;
+ 
+   unsettle (self, SETTLE_TIME);
++  priv->rotated_at = g_get_monotonic_time ();
++  g_clear_handle_id (&priv->follow_up_id, g_source_remove);
++  priv->follow_up_id = g_timeout_add (FOLLOW_UP_MS, on_follow_up, self);
+ 
+   children = gtk_container_get_children (GTK_CONTAINER (priv->carousel_running_activities));
+   for (GList *l = children; l; l = l->next) {
+@@ -822,6 +926,18 @@
+ 
+ 
+ static void
++phosh_overview_dispose (GObject *object)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (PHOSH_OVERVIEW (object));
++
++  g_clear_handle_id (&priv->retry_id, g_source_remove);
++  g_clear_handle_id (&priv->follow_up_id, g_source_remove);
++
++  G_OBJECT_CLASS (phosh_overview_parent_class)->dispose (object);
++}
++
++
++static void
+ phosh_overview_constructed (GObject *object)
+ {
+   PhoshOverview *self = PHOSH_OVERVIEW (object);
+@@ -855,6 +971,7 @@
+   GObjectClass *object_class = G_OBJECT_CLASS (klass);
+   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+ 
++  object_class->dispose = phosh_overview_dispose;
+   object_class->constructed = phosh_overview_constructed;
+   object_class->get_property = phosh_overview_get_property;
+   widget_class->size_allocate = phosh_overview_size_allocate;
+@@ -933,6 +1050,7 @@
+   PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
+ 
+   priv->has_activities = -1;
++  priv->retries = RETRY_MAX;
+   gtk_widget_init_template (GTK_WIDGET (self));
+ 
+   priv->app_tracker = phosh_shell_get_app_tracker (shell);
+@@ -963,6 +1081,7 @@
+   g_return_if_fail (PHOSH_IS_OVERVIEW (self));
+   priv = phosh_overview_get_instance_private (self);
+ 
++  priv->retries = 0;
+   if (priv->activity) {
+     gtk_widget_grab_focus (GTK_WIDGET (priv->activity));
+     request_thumbnail (self, priv->activity,

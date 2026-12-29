@@ -6,10 +6,9 @@ Make the bar 4 logical pixels higher there, with a thicker line that sits higher
 lands above that area. Portrait is unchanged.
 
 diff --git a/src/home.c b/src/home.c
-index 9282179..93532e3 100644
 --- a/src/home.c
 +++ b/src/home.c
-@@ -78,6 +78,8 @@ struct _PhoshHome {
+@@ -78,6 +78,8 @@
    GStrv action_names;
    GSettings       *settings;
  
@@ -18,7 +17,7 @@ index 9282179..93532e3 100644
    /* osk button */
    gboolean         osk_enabled;
  
-@@ -183,7 +185,7 @@ update_drag_handle (PhoshHome *self, gboolean queue_draw)
+@@ -183,7 +185,7 @@
                                                0, 0, NULL, &handle);
    if (!success) {
      g_warning ("Failed to get handle position");
@@ -27,21 +26,39 @@ index 9282179..93532e3 100644
    }
  
    g_debug ("Drag Handle: %d", handle);
-@@ -195,9 +197,27 @@ update_drag_handle (PhoshHome *self, gboolean queue_draw)
+@@ -195,9 +197,44 @@
  
  
  static int
 -get_margin (gint height)
 +get_margin (PhoshHome *self, gint height)
- {
--  return (-1 * height) + PHOSH_HOME_BAR_HEIGHT;
++{
 +  return (-1 * height) + self->bar_height;
++}
++
++
++/* The size of the bar's widgets. The part of the surface that's visible when folded doesn't depend on that. */
++static void
++update_bar_widgets (PhoshHome *self)
++{
++  gboolean landscape = self->bar_height != PHOSH_HOME_BAR_HEIGHT;
++  gboolean folded = self->state == PHOSH_HOME_STATE_FOLDED;
++  int height = self->bar_height;
++
++  if (landscape && !folded)
++    height = PHOSH_HOME_BAR_LANDSCAPE_UNFOLDED_HEIGHT;
++
++  gtk_widget_set_size_request (self->evbox_home_bar, -1, height);
++  gtk_widget_set_size_request (self->powerbar, 200, MIN (height, PHOSH_HOME_BAR_HEIGHT));
++  gtk_widget_set_margin_bottom (self->home_bar, folded ? self->bar_height - PHOSH_HOME_BAR_HEIGHT : 0);
++  phosh_util_toggle_style_class (self->home_bar, "p-raised", landscape && folded);
 +}
 +
 +
 +static void
 +update_bar_height (PhoshHome *self, gboolean landscape)
-+{
+ {
+-  return (-1 * height) + PHOSH_HOME_BAR_HEIGHT;
 +  int offset = landscape ? PHOSH_HOME_BAR_LANDSCAPE_OFFSET : 0;
 +  int bar_height = PHOSH_HOME_BAR_HEIGHT + offset;
 +
@@ -50,14 +67,13 @@ index 9282179..93532e3 100644
 +
 +  g_debug ("Home bar height: %d", bar_height);
 +  self->bar_height = bar_height;
-+  gtk_widget_set_size_request (self->evbox_home_bar, -1, bar_height);
-+  gtk_widget_set_margin_bottom (self->home_bar, offset);
-+  phosh_util_toggle_style_class (self->home_bar, "p-landscape", landscape);
++  update_bar_widgets (self);
++  phosh_util_toggle_style_class (GTK_WIDGET (self), "p-landscape", landscape);
 +  phosh_drag_surface_set_exclusive (PHOSH_DRAG_SURFACE (self), bar_height);
  }
  
  
-@@ -206,12 +226,13 @@ on_configure_event (PhoshHome *self, GdkEventConfigure *event)
+@@ -206,12 +243,13 @@
  {
    guint margin;
  
@@ -73,7 +89,7 @@ index 9282179..93532e3 100644
    g_debug ("home: %dx%d, margin: %d", event->width, event->height, margin);
  
    /* If the size changes we need to update the folded margin */
-@@ -588,7 +609,7 @@ phosh_home_dragged (PhoshDragSurface *drag_surface, int margin)
+@@ -593,7 +631,7 @@
    double progress, alpha;
  
    gtk_window_get_size (GTK_WINDOW (self), &width, &height);
@@ -82,7 +98,15 @@ index 9282179..93532e3 100644
    /* Avoid negative values when resizing the surface */
    progress = MAX (0, progress);
  
-@@ -841,6 +862,7 @@ phosh_home_init (PhoshHome *self)
+@@ -675,6 +713,7 @@
+ 
+   if (self->state != state) {
+     self->state = state;
++    update_bar_widgets (self);
+     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_HOME_STATE]);
+   }
+ 
+@@ -861,6 +900,7 @@
    gtk_widget_init_template (GTK_WIDGET (self));
  
    self->use_background = TRUE;
@@ -91,24 +115,24 @@ index 9282179..93532e3 100644
    self->settings = g_settings_new (KEYBINDINGS_SCHEMA_ID);
  
 diff --git a/src/home.h b/src/home.h
-index f049a7f..b5574e4 100644
 --- a/src/home.h
 +++ b/src/home.h
-@@ -14,6 +14,9 @@
+@@ -14,6 +14,11 @@
  #define PHOSH_TYPE_HOME (phosh_home_get_type())
  
  #define PHOSH_HOME_BAR_HEIGHT 15
 +/* The touch screen of the FLX1s drops a finger that rests within about 12 physical pixels of a
 + * long edge. Keep the bar out of that area in landscape. */
 +#define PHOSH_HOME_BAR_LANDSCAPE_OFFSET 4
++/* There's little height in landscape and nobody holds the bar while it's at the top */
++#define PHOSH_HOME_BAR_LANDSCAPE_UNFOLDED_HEIGHT 8
  
  /**
   * PhoshHomeState:
 diff --git a/src/shell.c b/src/shell.c
-index 829140e..585b7eb 100644
 --- a/src/shell.c
 +++ b/src/shell.c
-@@ -2383,6 +2383,9 @@ phosh_shell_get_usable_area (PhoshShell *self, int *x, int *y, int *width, int *
+@@ -2383,6 +2383,9 @@
      break;
    }
  
@@ -118,7 +142,7 @@ index 829140e..585b7eb 100644
    if (x)
      *x = 0;
    if (y)
-@@ -2412,7 +2415,8 @@ phosh_shell_get_area (PhoshShell *self, int *width, int *height)
+@@ -2412,7 +2415,8 @@
      *width = w;
  
    if (height)
@@ -128,31 +152,14 @@ index 829140e..585b7eb 100644
  }
  
  static PhoshShell *instance;
-diff --git a/src/stylesheet/common-furios.css b/src/stylesheet/common-furios.css
-index d541618..d954e36 100644
---- a/src/stylesheet/common-furios.css
-+++ b/src/stylesheet/common-furios.css
-@@ -325,6 +325,11 @@ phosh-status-page-placeholder .dim-label {
-   transition: 400ms ease;
- }
- 
-+.p-landscape #powerbar {
-+  background-size: 150px 20px;
-+  background-position: center -3px;
-+}
-+
- .p-active #powerbar {
-    opacity: 0.5;
- }
 diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
-index 2bb44a8..1775819 100644
 --- a/src/stylesheet/common.css
 +++ b/src/stylesheet/common.css
-@@ -265,6 +265,11 @@ phosh-status-page-placeholder > box > label.title {
+@@ -265,6 +265,11 @@
    transition: 400ms ease;
  }
  
-+.p-landscape #powerbar {
++.p-raised #powerbar {
 +  background-size: 150px 20px;
 +  background-position: center -3px;
 +}
@@ -160,3 +167,48 @@ index 2bb44a8..1775819 100644
  .p-active #powerbar {
     opacity: 0.5;
  }
+@@ -386,6 +391,14 @@
+   opacity: 0.7;
+ }
+ 
++phosh-home.p-landscape .phosh-search-bar-box {
++  margin: 2px 16px;
++}
++
++phosh-home.p-landscape .phosh-search-bar {
++  min-height: 24px;
++}
++
+ .phosh-search-bar:focus {
+   box-shadow: inset 0 0 0 1px @theme_selected_bg_color;
+   border: 1px solid @theme_selected_bg_color;
+diff --git a/src/stylesheet/common-furios.css b/src/stylesheet/common-furios.css
+--- a/src/stylesheet/common-furios.css
++++ b/src/stylesheet/common-furios.css
+@@ -325,6 +325,11 @@
+   transition: 400ms ease;
+ }
+ 
++.p-raised #powerbar {
++  background-size: 150px 20px;
++  background-position: center -3px;
++}
++
+ .p-active #powerbar {
+    opacity: 0.5;
+ }
+@@ -446,6 +451,14 @@
+   opacity: 0.7;
+ }
+ 
++phosh-home.p-landscape .phosh-search-bar-box {
++  margin: 2px 16px;
++}
++
++phosh-home.p-landscape .phosh-search-bar {
++  min-height: 24px;
++}
++
+ .phosh-search-bar:focus {
+   box-shadow: inset 0 0 0 1px @theme_selected_bg_color;
+   border: 1px solid @theme_selected_bg_color;

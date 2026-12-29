@@ -1,6 +1,6 @@
 # phosh-home-bar-landscape
 
-**Optional.** Holding the home bar opens the on-screen keyboard in landscape too. Only for phones on which this does not work.
+**Optional.** Holding the home bar opens the on-screen keyboard in landscape too, and the app switcher has more room there. Only for phones on which this does not work.
 
 **Works on:** FuriPhone FLX1s with FuriOS only.
 
@@ -8,11 +8,13 @@
 
 **The problem:** on one FLX1s, the touch screen does not report a finger in full length that rests within about 12 px of a long edge of the display. In landscape the home bar lies there, so holding it does nothing. Swiping up works. Reported to FuriLabs as [issue 319](https://github.com/FuriLabs/issue-tracker/issues/319). Whether other phones are affected is not known.
 
-**What the patch does:** in landscape, the bar is a little higher and its line sits further away from the edge. Portrait is unchanged. It is a workaround: other controls at the long edges are not helped by it.
+**What the patch does:** in landscape, the bar is a little higher and its line sits further away from the edge. Portrait is unchanged. In the open app switcher the bar is at the top, where nobody holds it: there it takes less room than before (new in 1.3). It is a workaround: other controls at the long edges are not helped by it. Over Android apps, holding the bar does not open the keyboard, because Android has its own (new in 1.3).
 
 | Landscape | FuriOS | With this patch |
 |---|---|---|
 | Height of the bar | 30 px | 38 px |
+| Space above the cards in the app switcher | 38 px | 24 px |
+| Search bar in the app switcher | 80 px | 64 px |
 | White line, above the edge | 12 to 18 px | 20 to 28 px |
 | Part of the bar in which a resting finger is reported | about 18 px | about 26 px |
 
@@ -22,10 +24,10 @@
 
 **Choose one:** this patch contains [phosh-switcher-cards](../phosh-switcher-cards/), which contains [phosh-rotation-fixes](../phosh-rotation-fixes/). Only one of the three can be installed. Each one installs over the others, no undo needed.
 
-The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these diffs, in this order:
+The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these ten diffs, in this order:
 
-- [`overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch), [`switcher-cards.patch`](patches/switcher-cards.patch), [`spinner-locked.patch`](patches/spinner-locked.patch): the same as in phosh-switcher-cards 1.1
-- [`home-bar-landscape.patch`](patches/home-bar-landscape.patch): the higher bar
+- [`overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch), [`switcher-cards.patch`](patches/switcher-cards.patch), [`spinner-locked.patch`](patches/spinner-locked.patch), [`card-width.patch`](patches/card-width.patch), [`android-fullscreen-button.patch`](patches/android-fullscreen-button.patch), [`later-pictures.patch`](patches/later-pictures.patch), [`android-no-osk.patch`](patches/android-no-osk.patch): the same as in phosh-switcher-cards 1.4
+- [`home-bar-landscape.patch`](patches/home-bar-landscape.patch): the higher bar, always the last one
 
 ## Install
 
@@ -63,8 +65,8 @@ If the screen stays black, the phone alone has no proven way back: a restart sta
 | Original `/usr/libexec/phosh` | sha256 `a6122daa18319e46…` |
 | Source | [FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c) |
 
-**On the phone:** one FLX1s, FuriOS 14 forky, since 2026-12-28: holding the bar in landscape works better, tried by hand.  
-**On a PC:** `prebuilt/phosh` under emulation: holding the bar in portrait and landscape. An earlier build with a bar of 42 px also passed the tests for turning, the lock screen and the app switcher. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
+**On the phone:** one FLX1s, FuriOS 14 forky, since 2026-12-28: holding the bar in landscape works better, tried by hand. Since 2026-12-29, with the changes of 1.3: two rows of apps in the app switcher in landscape, cards fill their width, no on-screen keyboard behind Android apps. One case was corrected after that and tested on a PC only: the home bar pulled up slowly over an Android app.  
+**On a PC:** `prebuilt/phosh` under emulation: holding the bar in portrait and landscape over Linux windows and over a stand-in for an Android app, the search field of the app switcher with the keyboard, and the keyboard on the lock screen (portrait). An earlier build with a bar of 42 px also passed the tests for turning, the lock screen and the app switcher. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## For maintainers
 

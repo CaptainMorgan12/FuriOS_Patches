@@ -1,0 +1,82 @@
+overview: Fill the width of a card
+
+A window can be higher than the usable area, especially in landscape: libadwaita apps have their own
+minimum height, and Android windows always have the size of the output. The whole height was fitted
+into the card, which left gaps at both sides, of another width for each app. Fill the width and cut
+off the bottom, that part isn't visible on the screen either. Pictures that would lose more than half
+of their height are still shown as a whole, e.g. one from the other direction. Applies after
+spinner-locked.patch.
+
+diff --git a/src/activity.c b/src/activity.c
+--- a/src/activity.c
++++ b/src/activity.c
+@@ -293,14 +293,14 @@
+   double x = cairo_image_surface_get_width (surface) / (double) (scale * MAX (priv->allocation.width, 1));
+   double y = cairo_image_surface_get_height (surface) / (double) (scale * MAX (priv->allocation.height, 1));
+ 
+-  return x > 0.85 && x < 1.05 && y > 0.85 && y < 1.05;
++  return x > 0.85 && x < 1.05 && y > 0.85 && y < 1.05 * PHOSH_ACTIVITY_MAX_CROP;
+ }
+ 
+ 
+ static float
+ get_scale (PhoshActivity *self)
+ {
+-  float scale;
++  float scale_x, scale_y;
+   int width, height, image_width, image_height;
+   cairo_surface_t *surface = get_surface (self);
+   PhoshActivityPrivate *priv;
+@@ -315,9 +315,15 @@
+   image_width = cairo_image_surface_get_width (surface);
+   image_height = cairo_image_surface_get_height (surface);
+ 
+-  scale = MIN (width / (float)image_width, height / (float)image_height);
++  scale_x = width / (float)image_width;
++  scale_y = height / (float)image_height;
++
++  /* Windows can be higher than the usable area, especially in landscape. That part isn't visible on
++   * the screen either, so rather cut it off than having gaps at the sides. */
++  if (image_height * scale_x <= height * PHOSH_ACTIVITY_MAX_CROP)
++    return scale_x;
+ 
+-  return scale;
++  return MIN (scale_x, scale_y);
+ }
+ 
+ 
+@@ -369,7 +375,7 @@
+                          gtk_style_context_get_state (context),
+                          GTK_STYLE_PROPERTY_BORDER_RADIUS, &border_radius,
+                          NULL);
+-  draw_rounded_rect (cairo, x, y, image_width, image_height, border_radius);
++  draw_rounded_rect (cairo, x, y, image_width, MIN (image_height, height / scale), border_radius);
+   cairo_set_source_surface (cairo, surface, x, y);
+   cairo_fill (cairo);
+ 
+diff --git a/src/activity.h b/src/activity.h
+--- a/src/activity.h
++++ b/src/activity.h
+@@ -11,6 +11,10 @@
+ 
+ #include <gtk/gtk.h>
+ 
++/* How much higher than its card a thumbnail can be to still fill the card's width. Windows have
++ * their own minimum height, some need more than the usable area in landscape. */
++#define PHOSH_ACTIVITY_MAX_CROP 2.0
++
+ #define PHOSH_TYPE_ACTIVITY (phosh_activity_get_type ())
+ 
+ G_DECLARE_FINAL_TYPE (PhoshActivity, phosh_activity, PHOSH, ACTIVITY, GtkEventBox)
+diff --git a/src/overview.c b/src/overview.c
+--- a/src/overview.c
++++ b/src/overview.c
+@@ -475,7 +475,7 @@
+   scale = gtk_widget_get_scale_factor (GTK_WIDGET (activity));
+   phosh_activity_get_thumbnail_allocation (activity, &allocation);
+   thumbnail = phosh_toplevel_thumbnail_new_from_toplevel (toplevel, allocation.width * scale,
+-                                                          allocation.height * scale);
++                                                          allocation.height * scale * PHOSH_ACTIVITY_MAX_CROP);
+   g_object_set_data (G_OBJECT (thumbnail), "settled", GINT_TO_POINTER (settled));
+   g_signal_connect_object (thumbnail,
+                            "notify::ready",
