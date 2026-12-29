@@ -21,21 +21,22 @@ The recording was made on a PC that emulates FuriOS, with the same programs as o
 
 Each fix has its own folder. A menu shows, installs and removes them: [Install](#install).
 
-**Unofficial, use at your own risk.** FuriLabs has neither made nor checked these patches. They were tested on one FLX1s with the versions listed below. On other versions they may work too, but there is no guarantee.
+**Unofficial, without any warranty.** FuriLabs has neither made nor checked these patches. They were tested on one FLX1s with the versions listed below. On other versions they may work too, but there is no guarantee.
 
 **How they were made:** developed with the help of an AI (large language model), following requirements and decisions made by a person, who also tested the results on a real FLX1s. Automated tests ran on a PC that emulates FuriOS.
 
-## Which patch do I need?
+## Problems and the patch for each
 
 **Turning the screen**
 
 | Patch | Without it | With it | Restart |
 |---|---|---|---|
-| [android-rotation](android-rotation/) 1.0 | Android apps are cut off or fill only part of the screen when you turn the phone | They fill the screen in every direction and look sharp | Android |
-| [phoc-rotation-fixes](phoc-rotation-fixes/) 1.2 | Panels flash and parts of the screen turn black while it rotates | The last picture stays until everything is redrawn | Phone or shell |
-| [phosh-switcher-cards](phosh-switcher-cards/) 1.1 | The screen gets stuck in the wrong direction and the rotation lock is lost. With android-rotation, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once. | Phone or shell |
+| [android-rotation](android-rotation/) 1.2 | Android apps are cut off or fill only part of the screen when the phone is turned | They fill the screen in every direction and look sharp, also apps that only allow portrait | Android |
+| [phoc-rotation-fixes](phoc-rotation-fixes/) 1.3 | Panels flash and parts of the screen turn black while it rotates. Android apps flash on one side of the screen, and the phone's bars stay over them | The last picture stays until everything is redrawn. The bars are gone when the home bar is let go | Phone or shell |
+| [phosh-switcher-cards](phosh-switcher-cards/) 1.4 | The screen gets stuck in the wrong direction and the rotation lock is lost. With android-rotation, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once and fill their card. The on-screen keyboard no longer opens behind Android apps | Phone or shell |
 | [phosh-rotation-fixes](phosh-rotation-fixes/) 1.1 | As above | A smaller version: apps in the switcher correct themselves a little later | Phone or shell |
-| [phosh-home-bar-landscape](phosh-home-bar-landscape/) 1.0, **optional** | On some phones, holding the home bar in landscape does not open the keyboard | The bar is a little higher in landscape and easier to hold. Contains phosh-switcher-cards | Phone or shell |
+| [phosh-home-bar-landscape](phosh-home-bar-landscape/) 1.3, **optional** | On some phones, holding the home bar in landscape does not open the keyboard | The bar is a little higher in landscape and easier to hold, the app switcher shows more. Contains phosh-switcher-cards | Phone or shell |
+| [weather-landscape](weather-landscape/) 1.0 | In landscape, the lower part of GNOME Weather is cut off and cannot be reached | The page scrolls up and down | None |
 
 **Keyboard**
 
@@ -48,7 +49,7 @@ Each fix has its own folder. A menu shows, installs and removes them: [Install](
 | Patch | Without it | With it | Restart |
 |---|---|---|---|
 | [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0 | Android sometimes has no internet or restarts in part, because FuriOS stops its display program after every start | Android's display program keeps running | Phone |
-| [android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0 | The phone's interface can crash while you type your password after a restart | Android waits until you have finished typing | None |
+| [android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0 | The phone's interface can crash while the password is typed after a restart | Android waits until the typing is finished | None |
 
 **Signal and Wi-Fi**
 
@@ -64,7 +65,7 @@ Each fix has its own folder. A menu shows, installs and removes them: [Install](
 
 | Patch | Without it | With it | Restart |
 |---|---|---|---|
-| [lean-wallpapers](lean-wallpapers/) 1.0 | GNOME's wallpapers have 4096 x 4096 pixels and take up to 256 MB of memory | The same pictures in the size of your screen, about 10 MB | None |
+| [lean-wallpapers](lean-wallpapers/) 1.0 | GNOME's wallpapers have 4096 x 4096 pixels and take up to 256 MB of memory | The same pictures in the size of the screen, about 10 MB | None |
 
 All of them are made for the FLX1s, except lean-wallpapers: it works on any Debian-based phone with GNOME or Phosh. The two Android patches and android-rotation need Andromeda, the Android of FuriOS; they do not work with plain Waydroid.
 
@@ -122,13 +123,13 @@ What the scripts do:
 
 Keep the folders complete. The scripts need the files next to them.
 
-For experts: if your version differs, text files are still patched as long as every line fits. For complete programs, `--force` installs anyway, after a backup. `--no-prompt` skips the question about the restart.
+For experts: if the version on the phone differs, text files are still patched as long as every line fits. For complete programs, `--force` installs anyway, after a backup. `--no-prompt` skips the question about the restart.
 
 ## Good to know
 
 - **Install android-rotation together with andromeda-composer-watchdog.** Otherwise FuriOS stops this display program as well. It looks best with phoc-rotation-fixes and phosh-switcher-cards.
-- **Choose one: phosh-switcher-cards, phosh-home-bar-landscape or phosh-rotation-fixes.** They replace the same file. You can install one over the other at any time.
-- **The cards in the app switcher show which app is open, not what is in it right now.** With phosh-switcher-cards, their pictures are from an earlier moment. Tap a card, and you see the current content.
+- **Choose one: phosh-switcher-cards, phosh-home-bar-landscape or phosh-rotation-fixes.** They replace the same file. One can be installed over the other at any time.
+- **The cards in the app switcher show which app is open, not what is in it right now.** With phosh-switcher-cards, their pictures are from an earlier moment. A tap on a card opens the app with its current content.
 - **Android is upside down in landscape after a FuriOS update?** Then the new version turns the picture itself. Set `persist.andromeda.invert_buffer_transform` to false; the README of android-rotation explains how.
 - **keyboard-lower-split needs phoc-rotation-fixes 1.2 or newer**, if that patch is installed. With 1.1 the screen can stay in landscape while the keyboard is open.
 - All other patches are independent of each other.
@@ -139,7 +140,7 @@ For experts: if your version differs, text files are still patched as long as ev
 
 A FuriOS update can replace a patched file with its own. Nothing breaks, but the old fault returns. After an update, start the menu and choose `u`.
 
-Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-broadcast, wifi-first-with-vpn and lean-wallpapers survive updates. For signal-strength-scale, the update keeps your version or asks you. Turn Android off before a FuriOS update if you use android-rotation.
+Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-broadcast, wifi-first-with-vpn and lean-wallpapers survive updates. For signal-strength-scale, the update keeps the patched version or asks. With android-rotation, switch Android off before a FuriOS update.
 
 ## What was tested
 
@@ -154,7 +155,9 @@ Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-bro
 | ofono2mm | 1.9.1 (82d43ea) | Yes | Yes, without a real modem |
 | Keyboard (phosh-osk-stevia) | 0.57.0-2 | Yes | Emulated |
 | gnome-backgrounds | 51 | Yes | Yes, including two updates |
-| The scripts (`patch.sh`) | all | **`install` of all except phosh-switcher-cards and phosh-rotation-fixes.** `undo` of none | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
+| GNOME Weather | 50.0-3 | Yes | The layout, with stand-ins for the forecast |
+| Android's settings for rotation | Android 13 | Yes with 1.1 of android-rotation: apps that only allow portrait fill the width. Android apps turn in both directions with 1.2 | On a tablet with Waydroid: apps see auto-rotate as on |
+| The scripts (`patch.sh`) | all | **`install` of all except phosh-switcher-cards, phosh-rotation-fixes and weather-landscape.** `undo` of none | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
 | The menu (`patches.sh`) | 1.2 | Yes: the table and `a`; `r` not | Yes, in an emulated FuriOS: everything missing, an older version, files put in place by hand, a damaged file |
 
 On that phone most files were already in place by hand, so the scripts mainly took them over.
@@ -175,6 +178,7 @@ FuriPhone FLX1s, FuriOS forky, VERSION 14.0. FuriLabs' packages end in `.forky.p
 | Keyboard | phosh-osk-stevia 0.57.0-2 | [World/Phosh/stevia](https://gitlab.gnome.org/World/Phosh/stevia) |
 | ofono2mm | 1.9.1+git20261030202047 | [ofono2mm@82d43ea](https://github.com/FuriLabs/ofono2mm/commit/82d43ea) |
 | dbus-fast | python3-dbus-fast 4.3.0-1+furios0+git20260528004049 | [dbus-fast@cd9c719](https://github.com/FuriLabs/dbus-fast/commit/cd9c719) |
+| GNOME Weather | 50.0-3, from Debian | [gnome-weather 50.0](https://gitlab.gnome.org/GNOME/gnome-weather/-/tree/50.0) |
 | oFono | 1.29+git8-12+git20260928214003 | [ofono@45d1d49](https://github.com/FuriLabs/ofono/commit/45d1d49) |
 | oFono binder plugin | 1.1.28-2+git20261111201117 | [ofono-binder-plugin@d89ff56](https://github.com/FuriLabs/ofono-binder-plugin/commit/d89ff56) |
 | NetworkManager | 1.58.1-1+furios0+git20261002002226 | [network-manager@46b81fe](https://github.com/FuriLabs/network-manager/commit/46b81fe) |

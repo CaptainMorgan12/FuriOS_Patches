@@ -2,6 +2,11 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-29 | weather-landscape | 1.0 | first release: GNOME Weather can be scrolled in landscape |
+| 2026-12-29 | android-rotation | 1.2 | no longer locks the rotation of Android: apps see auto-rotate as on |
+| 2026-12-29 | android-rotation | 1.1 | apps that only allow portrait fill the screen in landscape instead of a narrow strip |
+| 2026-12-29 | phoc-rotation-fixes | 1.3 | over full-screen apps such as Android: the first swipe opens the app switcher, and the bars no longer stay over the app. Android apps no longer flash on one side of the screen when the phone turns |
+| 2026-12-29 | phosh-switcher-cards, phosh-home-bar-landscape | 1.4, 1.3 | pictures in the app switcher fill the width of their card in landscape, also if the on-screen keyboard was open; Android apps that are left while the phone turns keep their earlier picture; no button to leave full screen for Android apps. The on-screen keyboard no longer opens behind Android apps. Home bar 1.3 also: less empty space and a lower search bar in the app switcher in landscape |
 | 2026-12-29 | phosh-switcher-cards | 1.1 | fixed: the waiting circle of a card no longer turns behind the lock screen |
 | 2026-12-29 | patches.sh | 1.2 | `reboot` is shown only if a restart is needed |
 | 2026-12-29 | wifi-first-with-vpn | 1.0 | first release: Wi-Fi is used before mobile data while a VPN is on |
