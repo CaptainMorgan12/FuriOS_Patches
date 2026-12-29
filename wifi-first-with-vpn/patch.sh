@@ -32,6 +32,11 @@ my_next() { # <install|undo>
     echo "No restart needed, it is active now."
   else echo "No restart needed. The WiFi in use keeps the setting until it disconnects."; fi
 }
+my_active() {
+  [ -z "$ROOT" ] || return 0
+  if nmcli -t -f TYPE,IP4-CONNECTIVITY device 2>/dev/null | grep -q '^wifi:.*limited'; then echo "active, but the WiFi counts as limited at the moment"
+  else echo active; fi
+}
 my_check() {
   for a in nmcli busctl resolvectl; do
     [ -n "$ROOT" ] || command -v $a > /dev/null || die "the command $a is missing."

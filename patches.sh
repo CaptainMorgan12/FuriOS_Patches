@@ -177,7 +177,7 @@ table() {
     case $st in
       ok)
         v=$(echo "$text" | sed -n 's/^installed, \(v[^, ]*\).*/\1/p'); c=$G m="ok $v"
-        case $text in *'after a restart'*) c=$Y m=reboot ;; esac ;;
+        case $needs.$text in phone.*'after a restart'*) c=$Y m=reboot ;; esac ;;
       renew|repair) c=$Y m=update ;;
       missing) if [ $kind = opt ]; then m=option; else m=new; fi ;;
       held) case $has.$n in 3.*|2.phosh-rotation-fixes) m="in $has" ;; *) m=option ;; esac ;;
@@ -190,7 +190,7 @@ table() {
     echo "$text" | fold -s -w $((cols - 4)) | sed "1s/^/$E$(printf '%2d' "$i")$N: /; 1!s/^/    /"
   done
 }
-choice() { printf "$V $B%-3s$N $V %-$((t + 9))s $V\n" "$1" "$2"; } # <input> <what it does>
+choice() { printf "$V $B%-3s$N $V %-$((t + 10))s $V\n" "$1" "$2"; } # <input> <what it does>
 field() { awk -F'|' -v n="$1" -v f="$2" '$1 == n { print $f }' "$W/list"; }
 to_renew() { awk -F'|' '$5 == "renew" || $5 == "repair" || ($5 == "wait" && $6 ~ /^Installed/) { print $1 }' "$W/list"; }
 to_add() { awk -F'|' '$2 == "yes" && ($5 == "missing" || ($5 == "wait" && $6 !~ /^Installed/)) { print $1 }' "$W/list"; }
@@ -283,7 +283,7 @@ show
 while :; do
   old=$(to_renew) new=$(to_add)
   need=$(echo $old $new)
-  rule $TOP 5 $((t + 11))
+  rule $TOP 5 $((t + 12))
   if [ -n "$old" ] && [ -n "$new" ]; then
     choice a "install and update all ($(echo $need | wc -w))"
     choice u "only update ($(echo $old | wc -w))"
@@ -293,7 +293,7 @@ while :; do
   choice 'r 3' 'remove number 3'
   choice c 'check again'
   choice q quit
-  rule $END 5 $((t + 11))
+  rule $END 5 $((t + 12))
   printf 'Choice: '
   read -r line || line=q
   set -f; set -- $line; set +f

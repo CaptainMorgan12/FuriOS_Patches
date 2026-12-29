@@ -2,6 +2,7 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-29 | patches.sh | 1.2 | `reboot` is shown only if a restart is needed |
 | 2026-12-29 | wifi-first-with-vpn | 1.0 | first release: Wi-Fi is used before mobile data while a VPN is on |
 | 2026-12-29 | patches.sh | 1.1 | the menu is a table that fits a phone in portrait; checks again before `a` and `u`, so a refused patch can be tried again |
 | 2026-12-29 | all scripts | | "v1.0" instead of "revision 1.0"; what they do is unchanged |

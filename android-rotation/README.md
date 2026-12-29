@@ -63,7 +63,7 @@ sudo andromeda shell -- wm user-rotation free
 | Source | [waydroid/android_hardware_waydroid@03a4e99](https://github.com/waydroid/android_hardware_waydroid/commit/03a4e996306ebbf394ad43a2d07d5a3a7b608719), LineageOS 20 |
 
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: four starts of Android, landscape in both directions, touch, keyboard, lock and unlock.  
-**On a PC:** `prebuilt/hwcomposer.andromeda.so` under emulation, with a stand-in for Android; no GPU. `patch.sh` itself has run only on a PC (emulated FuriOS).
+**On a PC:** `prebuilt/hwcomposer.andromeda.so` under emulation, with a stand-in for Android; no GPU. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## Notes
 

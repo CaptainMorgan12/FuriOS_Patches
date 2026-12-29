@@ -74,7 +74,7 @@ Open the terminal on the phone:
 
 ```sh
 wget -O main.zip https://github.com/CaptainMorgan12/FuriOS_Patches/archive/refs/heads/main.zip
-unzip -o main.zip
+unzip -qo main.zip
 sh FuriOS_Patches-main/patches.sh
 ```
 
@@ -154,10 +154,10 @@ Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-bro
 | ofono2mm | 1.9.1 (82d43ea) | Yes | Yes, without a real modem |
 | Keyboard (phosh-osk-stevia) | 0.57.0-2 | Yes | Emulated |
 | gnome-backgrounds | 51 | Yes | Yes, including two updates |
-| The scripts (`patch.sh`) | all | **`install` of all except android-rotation, phosh-switcher-cards, phosh-rotation-fixes and wifi-first-with-vpn.** `undo` of none | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
-| The menu (`patches.sh`) | 1.1 | Version 1.0, install; the table of 1.1 not yet | Yes, in an emulated FuriOS: everything missing, an older version, files put in place by hand, a damaged file |
+| The scripts (`patch.sh`) | all | **`install` of all except phosh-switcher-cards, phosh-rotation-fixes and wifi-first-with-vpn.** `undo` of none | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
+| The menu (`patches.sh`) | 1.2 | Version 1.1: the table and `a` | Yes, in an emulated FuriOS: everything missing, an older version, files put in place by hand, a damaged file |
 
-On that phone most files were already in place by hand, so the scripts mainly took them over. The files of android-rotation were put in place by hand.
+On that phone most files were already in place by hand, so the scripts mainly took them over.
 
 "Emulated" means that the programs of FuriOS ran on a PC, but without the phone's kernel, screen, graphics chip and modem.
 
