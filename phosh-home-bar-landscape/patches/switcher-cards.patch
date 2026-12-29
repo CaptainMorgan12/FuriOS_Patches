@@ -1,0 +1,521 @@
+overview: Keep one thumbnail per orientation
+
+Android's compositor hands over the rotated output's transform with the old
+buffer for windows in the background, as Android only draws in the foreground.
+After a rotation their thumbnails lie on their side. Keep a thumbnail for
+portrait and one for landscape, taken while the window was in front and had
+drawn its final content, and use the matching one. Without one it's as before:
+a new thumbnail is taken right away.
+
+This also avoids taking new thumbnails of all windows on every rotation. They
+are private copies now, the buffer shared with the compositor is freed at once.
+None are taken or shown while locked. Applies after overview-refresh.patch.
+
+diff --git a/src/activity.c b/src/activity.c
+--- a/src/activity.c
++++ b/src/activity.c
+@@ -71,8 +71,9 @@
+   char            *app_id;
+   char            *parent_app_id;
+ 
+-  cairo_surface_t *surface;
+-  PhoshThumbnail  *thumbnail;
++  /* One for portrait and one for landscape. Settled ones are kept until there's a newer one */
++  cairo_surface_t *surfaces[2];
++  gboolean         settled[2];
+ 
+   gboolean         hovering;
+   guint            remove_timeout_id;
+@@ -262,22 +263,57 @@
+ }
+ 
+ 
++static gboolean
++is_landscape (PhoshActivity *self)
++{
++  PhoshActivityPrivate *priv = phosh_activity_get_instance_private (self);
++
++  return priv->win_width > priv->win_height;
++}
++
++
++/* What to show: the one for the other orientation is better than nothing */
++static cairo_surface_t *
++get_surface (PhoshActivity *self)
++{
++  PhoshActivityPrivate *priv = phosh_activity_get_instance_private (self);
++  gboolean landscape = is_landscape (self);
++
++  return priv->surfaces[landscape] ?: priv->surfaces[!landscape];
++}
++
++
++/* Whether that's about the size a new thumbnail would have. It's not if e.g. the output's scale
++ * changed or the on screen keyboard was open. Fullscreen windows have a slightly different shape. */
++static gboolean
++surface_fits (PhoshActivity *self, cairo_surface_t *surface)
++{
++  PhoshActivityPrivate *priv = phosh_activity_get_instance_private (self);
++  int scale = gtk_widget_get_scale_factor (GTK_WIDGET (self));
++  double x = cairo_image_surface_get_width (surface) / (double) (scale * MAX (priv->allocation.width, 1));
++  double y = cairo_image_surface_get_height (surface) / (double) (scale * MAX (priv->allocation.height, 1));
++
++  return x > 0.85 && x < 1.05 && y > 0.85 && y < 1.05;
++}
++
++
+ static float
+ get_scale (PhoshActivity *self)
+ {
+   float scale;
+   int width, height, image_width, image_height;
++  cairo_surface_t *surface = get_surface (self);
+   PhoshActivityPrivate *priv;
+ 
+   priv = phosh_activity_get_instance_private (self);
+   width = gtk_widget_get_allocated_width (priv->preview);
+   height = gtk_widget_get_allocated_height (priv->preview);
+ 
+-  if (!priv->surface)
++  if (!surface)
+     return 1.0;
+ 
+-  image_width = cairo_image_surface_get_width (priv->surface);
+-  image_height = cairo_image_surface_get_height (priv->surface);
++  image_width = cairo_image_surface_get_width (surface);
++  image_height = cairo_image_surface_get_height (surface);
+ 
+   scale = MIN (width / (float)image_width, height / (float)image_height);
+ 
+@@ -302,6 +338,7 @@
+ {
+   int width, height, image_width, image_height, border_radius, x, y = 0;
+   float scale;
++  cairo_surface_t *surface = get_surface (self);
+   PhoshActivityPrivate *priv;
+   GtkStyleContext *context;
+ 
+@@ -316,11 +353,12 @@
+ 
+   gtk_render_background (context, cairo, 0, 0, width, height);
+ 
+-  if (!priv->surface)
++  /* Don't show applications behind the lock screen */
++  if (!surface || phosh_shell_get_locked (phosh_shell_get_default ()))
+     return FALSE;
+ 
+-  image_width = cairo_image_surface_get_width (priv->surface);
+-  image_height = cairo_image_surface_get_height (priv->surface);
++  image_width = cairo_image_surface_get_width (surface);
++  image_height = cairo_image_surface_get_height (surface);
+ 
+   scale = get_scale (self);
+   cairo_scale (cairo, scale, scale);
+@@ -332,9 +370,13 @@
+                          GTK_STYLE_PROPERTY_BORDER_RADIUS, &border_radius,
+                          NULL);
+   draw_rounded_rect (cairo, x, y, image_width, image_height, border_radius);
+-  cairo_set_source_surface (cairo, priv->surface, x, y);
++  cairo_set_source_surface (cairo, surface, x, y);
+   cairo_fill (cairo);
+ 
++  /* Make sure buttons are over the thumbnail */
++  gtk_widget_set_margin_start (priv->btn_unfullscreen, x * scale);
++  gtk_widget_set_margin_end (priv->btn_close, x * scale);
++
+   return FALSE;
+ }
+ 
+@@ -392,8 +434,8 @@
+   PhoshActivity *self = PHOSH_ACTIVITY (object);
+   PhoshActivityPrivate *priv = phosh_activity_get_instance_private (self);
+ 
+-  g_clear_pointer (&priv->surface, cairo_surface_destroy);
+-  g_clear_object (&priv->thumbnail);
++  g_clear_pointer (&priv->surfaces[0], cairo_surface_destroy);
++  g_clear_pointer (&priv->surfaces[1], cairo_surface_destroy);
+   g_clear_object (&priv->app_info);
+ 
+   if (priv->remove_timeout_id) {
+@@ -802,26 +844,27 @@
+ /**
+  * phosh_activity_set_thumbnail:
+  * @self: the activity
+- * @thumbnail:(transfer full): the thumbnail
++ * @thumbnail: the thumbnail
++ * @settled: Whether the window was in use and showed its final content for the current orientation
+  *
+- * Sets the given thumbnail
++ * Uses a private copy of the given thumbnail. Unless it's settled it never
++ * replaces a usable one.
+  */
+ void
+-phosh_activity_set_thumbnail (PhoshActivity *self, PhoshThumbnail *thumbnail)
++phosh_activity_set_thumbnail (PhoshActivity *self, PhoshThumbnail *thumbnail, gboolean settled)
+ {
+   PhoshActivityPrivate *priv;
+   gpointer data;
+-  guint w, width, height, stride, margin;
++  guint width, height, stride;
+   enum wl_shm_format format;
+-  float scale;
+-  gboolean has_thumbnail;
++  cairo_surface_t *surface;
++  gboolean has_thumbnail, landscape;
+ 
+   g_return_if_fail (PHOSH_IS_ACTIVITY (self));
+   priv = phosh_activity_get_instance_private (self);
+ 
+-  has_thumbnail = !!priv->thumbnail;
+-  g_clear_object (&priv->thumbnail);
+-  priv->thumbnail = thumbnail;
++  has_thumbnail = phosh_activity_get_has_thumbnail (self);
++  landscape = is_landscape (self);
+ 
+   data = phosh_thumbnail_get_image (thumbnail);
+   phosh_thumbnail_get_size (thumbnail, &width, &height, &stride);
+@@ -829,26 +872,51 @@
+ 
+   phosh_convert_buffer (data, format, width, height, stride);
+ 
+-  g_clear_pointer (&priv->surface, cairo_surface_destroy);
+-  priv->surface = cairo_image_surface_create_for_data (data,
+-                                                       CAIRO_FORMAT_ARGB32,
+-                                                       width, height, stride);
++  surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
++  settled = settled && surface_fits (self, surface);
++  if (cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS ||
++      cairo_image_surface_get_stride (surface) != stride ||
++      (!settled && phosh_activity_has_usable_thumbnail (self))) {
++    cairo_surface_destroy (surface);
++    return;
++  }
+ 
+-  phosh_util_toggle_style_class (GTK_WIDGET (self), "phosh-empty", FALSE);
++  memcpy (cairo_image_surface_get_data (surface), data, stride * height);
++  cairo_surface_mark_dirty (surface);
+ 
+-  /* Make sure buttons are over the thumbnail */
+-  w = gtk_widget_get_allocated_width (GTK_WIDGET (self));
+-  scale = get_scale (self);
+-  margin = w ? (w - (width * scale)) / 2 : 0;
+-  gtk_widget_set_margin_start (priv->btn_unfullscreen, margin);
+-  gtk_widget_set_margin_end (priv->btn_close, margin);
++  g_clear_pointer (&priv->surfaces[landscape], cairo_surface_destroy);
++  priv->surfaces[landscape] = surface;
++  priv->settled[landscape] = settled;
++  if (!priv->settled[!landscape])
++    g_clear_pointer (&priv->surfaces[!landscape], cairo_surface_destroy);
+ 
++  phosh_util_toggle_style_class (GTK_WIDGET (self), "phosh-empty", FALSE);
+   gtk_widget_queue_draw (GTK_WIDGET (self));
+ 
+-  if (has_thumbnail != !!priv->thumbnail)
++  if (!has_thumbnail)
+     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_HAS_THUMBNAIL]);
+ }
+ 
++/**
++ * phosh_activity_has_usable_thumbnail:
++ * @self: The activity
++ *
++ * Returns: %TRUE if there's a settled thumbnail for the current orientation
++ *   so there's no need for a new one. It might show old content.
++ */
++gboolean
++phosh_activity_has_usable_thumbnail (PhoshActivity *self)
++{
++  PhoshActivityPrivate *priv;
++  gboolean landscape;
++
++  g_return_val_if_fail (PHOSH_IS_ACTIVITY (self), FALSE);
++  priv = phosh_activity_get_instance_private (self);
++  landscape = is_landscape (self);
++
++  return priv->settled[landscape] && surface_fits (self, priv->surfaces[landscape]);
++}
++
+ void
+ phosh_activity_get_thumbnail_allocation (PhoshActivity *self, GtkAllocation *allocation)
+ {
+@@ -865,11 +933,9 @@
+ gboolean
+ phosh_activity_get_has_thumbnail (PhoshActivity *self)
+ {
+-  PhoshActivityPrivate *priv = phosh_activity_get_instance_private (self);
+-
+   g_return_val_if_fail (PHOSH_IS_ACTIVITY (self), FALSE);
+ 
+-  return !!priv->thumbnail;
++  return !!get_surface (self);
+ }
+ 
+ 
+diff --git a/src/activity.h b/src/activity.h
+--- a/src/activity.h
++++ b/src/activity.h
+@@ -18,7 +18,9 @@
+ GtkWidget  *phosh_activity_new        (const char *app_id);
+ const char *phosh_activity_get_app_id (PhoshActivity   *self);
+ void        phosh_activity_set_thumbnail (PhoshActivity *self,
+-                                          PhoshThumbnail *thumbnail);
++                                          PhoshThumbnail *thumbnail,
++                                          gboolean settled);
++gboolean    phosh_activity_has_usable_thumbnail (PhoshActivity *self);
+ void        phosh_activity_get_thumbnail_allocation (PhoshActivity *self,
+                                                      GtkAllocation *allocation);
+ gboolean    phosh_activity_get_has_thumbnail (PhoshActivity *self);
+diff --git a/src/overview.c b/src/overview.c
+--- a/src/overview.c
++++ b/src/overview.c
+@@ -63,6 +63,8 @@
+   PhoshAppTracker    *app_tracker;     /* unowned */
+   PhoshSplashManager *splash_manager;  /* unowned */
+ 
++  gint64              settled_at;      /* when the focused window shows its final content */
++
+   int has_activities;
+ } PhoshOverviewPrivate;
+ 
+@@ -74,8 +76,44 @@
+ G_DEFINE_TYPE_WITH_PRIVATE (PhoshOverview, phosh_overview, GTK_TYPE_BOX)
+ 
+ 
++/* Time until a window shows its final content after a rotation. The title of Android applications is
++ * updated then, so they get a new thumbnail if they aren't done yet. */
++#define SETTLE_TIME (700 * G_TIME_SPAN_MILLISECOND)
++/* The same if it was in the background or locked meanwhile: Android only draws in the foreground */
++#define SETTLE_TIME_WAKEUP (3 * G_TIME_SPAN_SECOND)
++
++
+ static void           on_activity_clicked (PhoshOverview *self, PhoshActivity *activity);
+ static int            get_last_app_id_pos (PhoshOverview *self, const char *app_id);
++static void           request_thumbnail (PhoshOverview *self, PhoshActivity *activity, PhoshToplevel *toplevel);
++
++
++static void
++unsettle (PhoshOverview *self, gint64 duration)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++
++  priv->settled_at = MAX (priv->settled_at, g_get_monotonic_time () + duration);
++}
++
++
++static void
++set_focused_activity (PhoshOverview *self, PhoshActivity *activity)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++
++  if (priv->activity == activity)
++    return;
++
++  /* Last chance to get one of the window that was in front until now */
++  if (priv->activity && !phosh_activity_has_usable_thumbnail (priv->activity))
++    request_thumbnail (self, priv->activity, g_object_get_data (G_OBJECT (priv->activity), "toplevel"));
++
++  priv->activity = activity;
++  priv->settled_at = 0;
++  if (activity && g_object_steal_data (G_OBJECT (activity), "rotated-in-background"))
++    unsettle (self, SETTLE_TIME_WAKEUP);
++}
+ 
+ 
+ static PhoshActivity *
+@@ -384,14 +422,12 @@
+ on_toplevel_activated_changed (PhoshToplevel *toplevel, GParamSpec *pspec, PhoshOverview *overview)
+ {
+   PhoshActivity *activity;
+-  PhoshOverviewPrivate *priv;
+   g_return_if_fail (PHOSH_IS_OVERVIEW (overview));
+   g_return_if_fail (PHOSH_IS_TOPLEVEL (toplevel));
+-  priv = phosh_overview_get_instance_private (overview);
+ 
+   if (phosh_toplevel_is_activated (toplevel)) {
+     activity = find_activity_by_toplevel (overview, toplevel);
+-    priv->activity = activity;
++    set_focused_activity (overview, activity);
+     g_return_if_fail (PHOSH_IS_ACTIVITY (activity));
+     scroll_to_activity (overview, activity);
+   }
+@@ -401,30 +437,51 @@
+ static void
+ on_thumbnail_ready_changed (PhoshThumbnail *thumbnail, GParamSpec *pspec, PhoshActivity *activity)
+ {
++  gboolean settled = !!g_object_get_data (G_OBJECT (thumbnail), "settled");
++
+   g_return_if_fail (PHOSH_IS_THUMBNAIL (thumbnail));
+   g_return_if_fail (PHOSH_IS_ACTIVITY (activity));
+ 
+-  phosh_activity_set_thumbnail (activity, thumbnail);
++  if (!phosh_shell_get_locked (phosh_shell_get_default ()))
++    phosh_activity_set_thumbnail (activity, thumbnail, settled);
++
++  g_object_set_data (G_OBJECT (activity), settled ? "settled-thumbnail" : "thumbnail", NULL);
+ }
+ 
+ 
++/* Capture a thumbnail unless there's a usable one and the new one wouldn't be better */
+ static void
+-request_thumbnail (PhoshActivity *activity, PhoshToplevel *toplevel)
++request_thumbnail (PhoshOverview *self, PhoshActivity *activity, PhoshToplevel *toplevel)
+ {
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
+   PhoshToplevelThumbnail *thumbnail;
+   GtkAllocation allocation;
++  gboolean settled;
+   int scale;
++
+   g_return_if_fail (PHOSH_IS_ACTIVITY (activity));
+   g_return_if_fail (PHOSH_IS_TOPLEVEL (toplevel));
++
++  settled = activity == priv->activity && g_get_monotonic_time () > priv->settled_at;
++  if (phosh_shell_get_locked (phosh_shell_get_default ()) ||
++      (!settled && phosh_activity_has_usable_thumbnail (activity)))
++    return;
++
+   scale = gtk_widget_get_scale_factor (GTK_WIDGET (activity));
+   phosh_activity_get_thumbnail_allocation (activity, &allocation);
+   thumbnail = phosh_toplevel_thumbnail_new_from_toplevel (toplevel, allocation.width * scale,
+                                                           allocation.height * scale);
++  g_object_set_data (G_OBJECT (thumbnail), "settled", GINT_TO_POINTER (settled));
+   g_signal_connect_object (thumbnail,
+                            "notify::ready",
+                            G_CALLBACK (on_thumbnail_ready_changed),
+                            activity,
+                            0);
++  /* Replaces the last one if that's not ready yet */
++  g_object_set_data_full (G_OBJECT (activity),
++                          settled ? "settled-thumbnail" : "thumbnail",
++                          thumbnail,
++                          g_object_unref);
+ }
+ 
+ 
+@@ -439,7 +496,7 @@
+ 
+   /* E.g. on rotation: likely too early, the app didn't redraw yet */
+   g_object_set_data (G_OBJECT (activity), "thumbnail-outdated", GINT_TO_POINTER (TRUE));
+-  request_thumbnail (activity, toplevel);
++  request_thumbnail (self, activity, toplevel);
+ }
+ 
+ 
+@@ -523,7 +580,7 @@
+                   NULL);
+ 
+     g_object_set_data (G_OBJECT (activity), "startup-id", NULL);
+-    request_thumbnail (activity, toplevel);
++    request_thumbnail (self, activity, toplevel);
+   } else {
+     g_debug ("Building activator for '%s' (%s)", app_id, title);
+     activity = create_new_activity (self, NULL, toplevel, app_id, parent_app_id);
+@@ -549,7 +606,7 @@
+ 
+   if (phosh_toplevel_is_activated (toplevel)) {
+     scroll_to_activity (self, PHOSH_ACTIVITY (activity));
+-    priv->activity = PHOSH_ACTIVITY (activity);
++    set_focused_activity (self, PHOSH_ACTIVITY (activity));
+   }
+ }
+ 
+@@ -600,6 +657,7 @@
+ on_toplevel_changed (PhoshOverview *self, PhoshToplevel *toplevel)
+ {
+   PhoshActivity *activity;
++  gboolean outdated;
+ 
+   g_return_if_fail (PHOSH_IS_OVERVIEW (self));
+   g_return_if_fail (PHOSH_IS_TOPLEVEL (toplevel));
+@@ -607,13 +665,53 @@
+   activity = find_activity_by_toplevel (self, toplevel);
+   g_return_if_fail (activity);
+ 
++  outdated = !!g_object_get_data (G_OBJECT (activity), "thumbnail-outdated");
++  if (!outdated && phosh_activity_has_usable_thumbnail (activity))
++    return;
++
+   /* No live updates while unfolded, except for thumbnails taken on resize */
+   if (!(phosh_shell_get_state (phosh_shell_get_default ()) & PHOSH_STATE_OVERVIEW))
+     g_object_set_data (G_OBJECT (activity), "thumbnail-outdated", NULL);
+-  else if (!g_object_get_data (G_OBJECT (activity), "thumbnail-outdated"))
++  else if (!outdated)
+     return;
+ 
+-  request_thumbnail (activity, toplevel);
++  request_thumbnail (self, activity, toplevel);
++}
++
++
++static void
++on_rotated (PhoshOverview *self)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++  g_autoptr (GList) children = NULL;
++
++  unsettle (self, SETTLE_TIME);
++
++  children = gtk_container_get_children (GTK_CONTAINER (priv->carousel_running_activities));
++  for (GList *l = children; l; l = l->next) {
++    if (l->data == priv->activity)
++      g_object_set_data (l->data, "settled-thumbnail", NULL);
++    else
++      g_object_set_data (l->data, "rotated-in-background", GINT_TO_POINTER (TRUE));
++  }
++}
++
++
++static void
++on_locked_changed (PhoshOverview *self, GParamSpec *pspec, PhoshShell *shell)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++  PhoshToplevelManager *toplevel_manager = phosh_shell_get_toplevel_manager (shell);
++
++  /* Activities don't show their thumbnail while locked */
++  gtk_widget_queue_draw (GTK_WIDGET (priv->carousel_running_activities));
++  if (phosh_shell_get_locked (shell))
++    return;
++
++  /* There were no thumbnails taken either */
++  unsettle (self, SETTLE_TIME_WAKEUP);
++  for (guint i = 0; i < phosh_toplevel_manager_get_num_toplevels (toplevel_manager); i++)
++    on_toplevel_changed (self, phosh_toplevel_manager_get_toplevel (toplevel_manager, i));
+ }
+ 
+ 
+@@ -723,8 +821,9 @@
+ phosh_overview_constructed (GObject *object)
+ {
+   PhoshOverview *self = PHOSH_OVERVIEW (object);
+-  PhoshToplevelManager *toplevel_manager =
+-    phosh_shell_get_toplevel_manager (phosh_shell_get_default ());
++  PhoshShell *shell = phosh_shell_get_default ();
++  PhoshToplevelManager *toplevel_manager = phosh_shell_get_toplevel_manager (shell);
++  PhoshRotationManager *rotation_manager = phosh_shell_get_rotation_manager (shell);
+ 
+   G_OBJECT_CLASS (phosh_overview_parent_class)->constructed (object);
+ 
+@@ -734,6 +833,14 @@
+                     "swapped-object-signal::toplevel-missing", on_toplevel_missing, self,
+                     NULL);
+ 
++  /* Allow it to be empty for tests */
++  if (rotation_manager) {
++    g_signal_connect_object (rotation_manager, "notify::transform",
++                             G_CALLBACK (on_rotated), self, G_CONNECT_SWAPPED);
++  }
++  g_signal_connect_object (shell, "notify::locked",
++                           G_CALLBACK (on_locked_changed), self, G_CONNECT_SWAPPED);
++
+   get_running_activities (self);
+ }
+ 
+@@ -854,7 +961,7 @@
+ 
+   if (priv->activity) {
+     gtk_widget_grab_focus (GTK_WIDGET (priv->activity));
+-    request_thumbnail (priv->activity,
++    request_thumbnail (self, priv->activity,
+                        phosh_overview_get_toplevel_from_activity (self, priv->activity));
+   }
+ }

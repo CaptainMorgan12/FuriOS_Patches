@@ -1,0 +1,20 @@
+rotation-manager: Forget the prelock transform after unlock
+
+on_lockscreen_manager_locked() cleared prelock_transform only when the
+rotation was locked. After an unlock with automatic rotation the old value
+stayed, and the next lock with the rotation locked restored it.
+
+diff --git a/src/rotation-manager.c b/src/rotation-manager.c
+index 0645fa7..9780b89 100644
+--- a/src/rotation-manager.c
++++ b/src/rotation-manager.c
+@@ -368,6 +368,9 @@ on_lockscreen_manager_locked (PhoshRotationManager *self, GParamSpec *pspec,
+        use the last known transform */
+     if (!matched)
+       fixup_lockscreen_orientation (self, FALSE);
++
++    /* Only valid while locked, otherwise the next lock would keep the outdated one */
++    self->prelock_transform = -1;
+   }
+ }
+ 

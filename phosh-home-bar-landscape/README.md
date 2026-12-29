@@ -1,0 +1,72 @@
+# phosh-home-bar-landscape
+
+**Optional.** Holding the home bar opens the on-screen keyboard in landscape too. Only for phones on which this does not work.
+
+**Works on:** FuriPhone FLX1s with FuriOS only.
+
+**Test first whether it is needed:** turn the phone to landscape and hold the white line at the bottom. If the keyboard opens every time, this patch is not needed, and [phosh-switcher-cards](../phosh-switcher-cards/) is the better choice.
+
+**The problem:** on one FLX1s, the touch screen does not report a finger in full length that rests within about 12 px of a long edge of the display. In landscape the home bar lies there, so holding it does nothing. Swiping up works. Reported to FuriLabs as [issue 319](https://github.com/FuriLabs/issue-tracker/issues/319). Whether other phones are affected is not known.
+
+**What the patch does:** in landscape, the bar is a little higher and its line sits further away from the edge. Portrait is unchanged. It is a workaround: other controls at the long edges are not helped by it.
+
+| Landscape | FuriOS | With this patch |
+|---|---|---|
+| Height of the bar | 30 px | 38 px |
+| White line, above the edge | 12 to 18 px | 20 to 28 px |
+| Part of the bar in which a resting finger is reported | about 18 px | about 26 px |
+
+![Above: the white line of FuriOS lies just above the strip in which a resting finger is lost. Below: with the patch it lies clearly above it](../media/home-bar.png)
+
+*Drawn on a PC, with the measures from the phone.*
+
+**Choose one:** this patch contains [phosh-switcher-cards](../phosh-switcher-cards/), which contains [phosh-rotation-fixes](../phosh-rotation-fixes/). Only one of the three can be installed. Each one installs over the others, no undo needed.
+
+The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these diffs, in this order:
+
+- [`overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch), [`switcher-cards.patch`](patches/switcher-cards.patch): the same as in phosh-switcher-cards
+- [`spinner-locked.patch`](patches/spinner-locked.patch): the waiting circle of a card no longer turns behind the lock screen
+- [`home-bar-landscape.patch`](patches/home-bar-landscape.patch): the higher bar
+
+## Install
+
+```sh
+cd phosh-home-bar-landscape
+sh patch.sh check      # does it fit? changes nothing
+sh patch.sh install
+```
+
+Keep the folder complete: the script needs the files next to it. Then restart the phone; the script offers it.
+
+**Glove mode:** the patch was tried with the glove mode of the touch screen switched off. FuriOS switches it on at every start. With it on, the touch screen reported even fewer touches at the edge; whether the higher bar is enough then was not tried.
+
+## Undo
+
+```sh
+sh patch.sh undo
+```
+
+Puts FuriLabs' original back, then the same restart. `sh patch.sh status` shows whether the patch is active.
+
+If the screen stays black, the phone alone has no proven way back: a restart starts the same file again. The section "Undo" of [phosh-switcher-cards](../phosh-switcher-cards/README.md#undo) describes a safety net.
+
+## Limits
+
+- Linux apps have 8 px less height in landscape.
+- The limits of phosh-switcher-cards apply here too, except the waiting circle behind the lock screen.
+- An update of `phosh` replaces the program. After an update: `status`, then `install` again.
+
+## Environment
+
+| | |
+|---|---|
+| Package | `phosh` 0.58.0-1+furios0+git20261019163634.bf5f21f.forky.production |
+| Original `/usr/libexec/phosh` | sha256 `a6122daa18319e46…` |
+| Source | [FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c) |
+
+**On the phone:** one FLX1s, FuriOS 14 forky, since 2026-12-28: holding the bar in landscape works better, tried by hand.  
+**On a PC:** `prebuilt/phosh` under emulation: holding the bar in portrait and landscape. An earlier build with a bar of 42 px also passed the tests for turning, the lock screen and the app switcher. `patch.sh` itself has run only on a PC (emulated FuriOS).
+
+## For maintainers
+
+`src/home.c`: the height of the bar follows the shape of the surface in `on_configure_event()`; margin, exclusive zone and progress use it instead of `PHOSH_HOME_BAR_HEIGHT`. `src/shell.c`: usable area in landscape. `src/stylesheet/common*.css`: position and size of the line. The offset is a constant in `src/home.h`. This is made for one display and not meant for upstream.

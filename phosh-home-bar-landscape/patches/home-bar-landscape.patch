@@ -1,0 +1,162 @@
+home: Keep the bar away from the edge of the screen in landscape
+
+The touch screen of the FLX1s does not report a finger in full length that rests within about 12
+physical pixels of a long edge, so the long press that toggles the keyboard is lost in landscape.
+Make the bar 4 logical pixels higher there, with a thicker line that sits higher, so that the finger
+lands above that area. Portrait is unchanged.
+
+diff --git a/src/home.c b/src/home.c
+index 9282179..93532e3 100644
+--- a/src/home.c
++++ b/src/home.c
+@@ -78,6 +78,8 @@ struct _PhoshHome {
+   GStrv action_names;
+   GSettings       *settings;
+ 
++  int              bar_height;
++
+   /* osk button */
+   gboolean         osk_enabled;
+ 
+@@ -183,7 +185,7 @@ update_drag_handle (PhoshHome *self, gboolean queue_draw)
+                                               0, 0, NULL, &handle);
+   if (!success) {
+     g_warning ("Failed to get handle position");
+-    handle = PHOSH_HOME_BAR_HEIGHT;
++    handle = self->bar_height;
+   }
+ 
+   g_debug ("Drag Handle: %d", handle);
+@@ -195,9 +197,27 @@ update_drag_handle (PhoshHome *self, gboolean queue_draw)
+ 
+ 
+ static int
+-get_margin (gint height)
++get_margin (PhoshHome *self, gint height)
+ {
+-  return (-1 * height) + PHOSH_HOME_BAR_HEIGHT;
++  return (-1 * height) + self->bar_height;
++}
++
++
++static void
++update_bar_height (PhoshHome *self, gboolean landscape)
++{
++  int offset = landscape ? PHOSH_HOME_BAR_LANDSCAPE_OFFSET : 0;
++  int bar_height = PHOSH_HOME_BAR_HEIGHT + offset;
++
++  if (self->bar_height == bar_height)
++    return;
++
++  g_debug ("Home bar height: %d", bar_height);
++  self->bar_height = bar_height;
++  gtk_widget_set_size_request (self->evbox_home_bar, -1, bar_height);
++  gtk_widget_set_margin_bottom (self->home_bar, offset);
++  phosh_util_toggle_style_class (self->home_bar, "p-landscape", landscape);
++  phosh_drag_surface_set_exclusive (PHOSH_DRAG_SURFACE (self), bar_height);
+ }
+ 
+ 
+@@ -206,12 +226,13 @@ on_configure_event (PhoshHome *self, GdkEventConfigure *event)
+ {
+   guint margin;
+ 
+-  margin = get_margin (event->height);
+-
+   /* ignore popovers like the power menu */
+   if (gtk_widget_get_window (GTK_WIDGET (self)) != event->window)
+     return FALSE;
+ 
++  update_bar_height (self, event->width > event->height);
++  margin = get_margin (self, event->height);
++
+   g_debug ("home: %dx%d, margin: %d", event->width, event->height, margin);
+ 
+   /* If the size changes we need to update the folded margin */
+@@ -588,7 +609,7 @@ phosh_home_dragged (PhoshDragSurface *drag_surface, int margin)
+   double progress, alpha;
+ 
+   gtk_window_get_size (GTK_WINDOW (self), &width, &height);
+-  progress = 1.0 - (-margin / (double)(height - PHOSH_HOME_BAR_HEIGHT));
++  progress = 1.0 - (-margin / (double)(height - self->bar_height));
+   /* Avoid negative values when resizing the surface */
+   progress = MAX (0, progress);
+ 
+@@ -841,6 +862,7 @@ phosh_home_init (PhoshHome *self)
+   gtk_widget_init_template (GTK_WIDGET (self));
+ 
+   self->use_background = TRUE;
++  self->bar_height = PHOSH_HOME_BAR_HEIGHT;
+   self->state = PHOSH_HOME_STATE_FOLDED;
+   self->settings = g_settings_new (KEYBINDINGS_SCHEMA_ID);
+ 
+diff --git a/src/home.h b/src/home.h
+index f049a7f..b5574e4 100644
+--- a/src/home.h
++++ b/src/home.h
+@@ -14,6 +14,9 @@
+ #define PHOSH_TYPE_HOME (phosh_home_get_type())
+ 
+ #define PHOSH_HOME_BAR_HEIGHT 15
++/* The touch screen of the FLX1s drops a finger that rests within about 12 physical pixels of a
++ * long edge. Keep the bar out of that area in landscape. */
++#define PHOSH_HOME_BAR_LANDSCAPE_OFFSET 4
+ 
+ /**
+  * PhoshHomeState:
+diff --git a/src/shell.c b/src/shell.c
+index 829140e..585b7eb 100644
+--- a/src/shell.c
++++ b/src/shell.c
+@@ -2383,6 +2383,9 @@ phosh_shell_get_usable_area (PhoshShell *self, int *x, int *y, int *width, int *
+     break;
+   }
+ 
++  if (w > h)
++    h -= PHOSH_HOME_BAR_LANDSCAPE_OFFSET;
++
+   if (x)
+     *x = 0;
+   if (y)
+@@ -2412,7 +2415,8 @@ phosh_shell_get_area (PhoshShell *self, int *width, int *height)
+     *width = w;
+ 
+   if (height)
+-    *height = h + PHOSH_TOP_BAR_HEIGHT + PHOSH_HOME_BAR_HEIGHT;
++    *height = h + PHOSH_TOP_BAR_HEIGHT + PHOSH_HOME_BAR_HEIGHT +
++      (w > h ? PHOSH_HOME_BAR_LANDSCAPE_OFFSET : 0);
+ }
+ 
+ static PhoshShell *instance;
+diff --git a/src/stylesheet/common-furios.css b/src/stylesheet/common-furios.css
+index d541618..d954e36 100644
+--- a/src/stylesheet/common-furios.css
++++ b/src/stylesheet/common-furios.css
+@@ -325,6 +325,11 @@ phosh-status-page-placeholder .dim-label {
+   transition: 400ms ease;
+ }
+ 
++.p-landscape #powerbar {
++  background-size: 150px 20px;
++  background-position: center -3px;
++}
++
+ .p-active #powerbar {
+    opacity: 0.5;
+ }
+diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
+index 2bb44a8..1775819 100644
+--- a/src/stylesheet/common.css
++++ b/src/stylesheet/common.css
+@@ -265,6 +265,11 @@ phosh-status-page-placeholder > box > label.title {
+   transition: 400ms ease;
+ }
+ 
++.p-landscape #powerbar {
++  background-size: 150px 20px;
++  background-position: center -3px;
++}
++
+ .p-active #powerbar {
+    opacity: 0.5;
+ }

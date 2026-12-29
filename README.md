@@ -19,7 +19,7 @@ The recording was made on a PC that emulates FuriOS, with the same programs as o
 
 *The on-screen keyboard in landscape. Left: FuriOS as it comes. Right: with [keyboard-lower-split](keyboard-lower-split/). All layouts, also in portrait: [pictures](keyboard-lower-split/README.md#all-layouts). Drawn on a PC with the same keyboard program.*
 
-Each fix has its own folder. A small script installs it, and the same script can undo it.
+Each fix has its own folder. A menu shows, installs and removes them: [Install](#install).
 
 **Unofficial, use at your own risk.** FuriLabs has neither made nor checked these patches. They were tested on one FLX1s with the versions listed below. On other versions they may work too, but there is no guarantee.
 
@@ -35,6 +35,7 @@ Each fix has its own folder. A small script installs it, and the same script can
 | [phoc-rotation-fixes](phoc-rotation-fixes/) 1.2 | Panels flash and parts of the screen turn black while it rotates | The last picture stays until everything is redrawn | Phone or shell |
 | [phosh-switcher-cards](phosh-switcher-cards/) 1.0 | The screen gets stuck in the wrong direction and the rotation lock is lost. With android-rotation, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once. | Phone or shell |
 | [phosh-rotation-fixes](phosh-rotation-fixes/) 1.1 | As above | A smaller version: apps in the switcher correct themselves a little later | Phone or shell |
+| [phosh-home-bar-landscape](phosh-home-bar-landscape/) 1.0, **optional** | On some phones, holding the home bar in landscape does not open the keyboard | The bar is a little higher in landscape and easier to hold. Contains phosh-switcher-cards | Phone or shell |
 
 **Keyboard**
 
@@ -71,30 +72,57 @@ All of them are made for the FLX1s, except lean-wallpapers: it works on any Debi
 Open the terminal on the phone:
 
 ```sh
-wget https://github.com/CaptainMorgan12/FuriOS_Patches/archive/refs/heads/main.zip
-unzip main.zip
-cd FuriOS_Patches-main/wifi-dhcp-broadcast     # the patch you want
-sh patch.sh check                              # does it fit? changes nothing
-sh patch.sh install
+wget -O main.zip https://github.com/CaptainMorgan12/FuriOS_Patches/archive/refs/heads/main.zip
+unzip -o main.zip
+sh FuriOS_Patches-main/patches.sh
 ```
 
-You can also download the ZIP file with the browser ("Code", then "Download ZIP"), or use git: `git clone https://github.com/CaptainMorgan12/FuriOS_Patches.git` (needs a git version that supports SHA-256 repositories).
+**Unpacking installs nothing.** The last line starts a menu. It shows every patch with its state:
 
-What the script does:
+| Mark | Meaning |
+|---|---|
+| `ok` | Installed and up to date |
+| `renew` | An older revision, a damaged file, or replaced by a FuriOS update |
+| `-` | Not installed |
+| `!` | Does not fit, with the reason |
 
-- It checks whether your version fits. If not, it stops and changes nothing.
-- It saves the original files in `/var/lib/furios-patches` before it changes them.
-- It asks for your password, and at the end whether you want to restart. If you install several patches, restart only once, after the last one.
-- To update a patch, just install the newer revision over the old one. What has changed is in [CHANGELOG.md](CHANGELOG.md).
+| Input | What happens |
+|---|---|
+| `2` or `2 5` | Installs or renews these patches |
+| `a` | Installs all that is missing and renews what is needed. The rest stays as it is |
+| `u` | Renews only what is already installed |
+| `r 5` | Removes this patch, the original files come back |
+| `q` | Leaves. If needed, it asks once whether to restart |
 
-Keep each folder complete. The script needs the files next to it.
+Optional patches are installed only when they are chosen by number. Of the three patches for the app switcher only one can be installed; choosing another one replaces it. For android-rotation, Android has to be off; otherwise it is left out, and the menu says so.
+
+To update later, run the same three lines again and choose `u`.
+
+**Without the menu:**
+
+```sh
+sh FuriOS_Patches-main/patches.sh status                         # shows the state, changes nothing
+sh FuriOS_Patches-main/patches.sh install --all                  # like "a"
+sh FuriOS_Patches-main/patches.sh install wifi-dhcp-broadcast    # only this one
+sh FuriOS_Patches-main/patches.sh undo wifi-dhcp-broadcast
+```
+
+Every folder also has its own `patch.sh` with `check`, `install`, `status` and `undo`; the README there describes it. The ZIP file can be downloaded with the browser too ("Code", then "Download ZIP"), or with git: `git clone https://github.com/CaptainMorgan12/FuriOS_Patches.git` (needs a git version that supports SHA-256 repositories).
+
+What the scripts do:
+
+- They check whether the version on the phone fits. If not, they stop and change nothing.
+- They save the original files in `/var/lib/furios-patches` before they change them.
+- They ask for the password. What has changed in newer revisions is in [CHANGELOG.md](CHANGELOG.md).
+
+Keep the folders complete. The scripts need the files next to them.
 
 For experts: if your version differs, text files are still patched as long as every line fits. For complete programs, `--force` installs anyway, after a backup. `--no-prompt` skips the question about the restart.
 
 ## Good to know
 
 - **Install android-rotation together with andromeda-composer-watchdog.** Otherwise FuriOS stops this display program as well. It looks best with phoc-rotation-fixes and phosh-switcher-cards.
-- **Choose one: phosh-switcher-cards or phosh-rotation-fixes.** They replace the same file. You can install one over the other at any time.
+- **Choose one: phosh-switcher-cards, phosh-home-bar-landscape or phosh-rotation-fixes.** They replace the same file. You can install one over the other at any time.
 - **The cards in the app switcher show which app is open, not what is in it right now.** With phosh-switcher-cards, their pictures are from an earlier moment. Tap a card, and you see the current content.
 - **Android is upside down in landscape after a FuriOS update?** Then the new version turns the picture itself. Set `persist.andromeda.invert_buffer_transform` to false; the README of android-rotation explains how.
 - **keyboard-lower-split needs phoc-rotation-fixes 1.2 or newer**, if that patch is installed. With 1.1 the screen can stay in landscape while the keyboard is open.
@@ -102,9 +130,9 @@ For experts: if your version differs, text files are still patched as long as ev
 
 ## Undo and FuriOS updates
 
-`sh patch.sh undo` puts the original files back. `sh patch.sh status` shows whether a patch is active.
+`r` in the menu, or `sh patch.sh undo` in the folder of a patch, puts the original files back.
 
-A FuriOS update can replace a patched file with its own. Nothing breaks, but the old fault returns. After an update, run `status`, then `install` again.
+A FuriOS update can replace a patched file with its own. Nothing breaks, but the old fault returns. After an update, start the menu and choose `u`.
 
 Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-broadcast and lean-wallpapers survive updates. For signal-strength-scale, the update keeps your version or asks you. Turn Android off before a FuriOS update if you use android-rotation.
 
@@ -121,7 +149,8 @@ Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-bro
 | ofono2mm | 1.9.1 (82d43ea) | Yes | Yes, without a real modem |
 | Keyboard (phosh-osk-stevia) | 0.57.0-2 | Yes | Emulated |
 | gnome-backgrounds | 51 | Yes | Yes, including two updates |
-| The scripts (`patch.sh`) | all | **Only lean-wallpapers, `install`** | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
+| The scripts (`patch.sh`) | all | **Only lean-wallpapers and wifi-dhcp-broadcast, `install`** | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
+| The menu (`patches.sh`) | 1.0 | No | Yes, in an emulated FuriOS: everything missing, an older revision, files put in place by hand, a damaged file |
 
 The other scripts have not run on a phone yet. There, the same files were put in place by hand.
 

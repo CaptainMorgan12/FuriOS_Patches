@@ -2,6 +2,9 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-29 | patches.sh | 1.0 | new: a menu for all patches; shows their state, installs or renews only what is needed, removes |
+| 2026-12-29 | phosh-home-bar-landscape | 1.0 | first release, optional: higher home bar in landscape |
+| 2026-12-29 | | | README: installation with the menu, unpacking installs nothing; which scripts have run on a phone |
 | 2026-12-28 | keyboard-lower-split | 1.0 | first release: lower keyboard, split in landscape; pictures of all layouts |
 | 2026-12-28 | phoc-rotation-fixes | 1.2 | correction: with the on-screen keyboard open, the screen could stay in the old direction until the next touch |
 | 2026-12-26 | all except android-rotation and wifi-dhcp-broadcast | | READMEs in plain English; programs and scripts unchanged |

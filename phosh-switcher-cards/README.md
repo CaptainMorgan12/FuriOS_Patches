@@ -21,7 +21,7 @@ Apps in the app switcher stay upright when you turn the phone. The screen no lon
 
 *Top: only android-rotation is installed. Bottom: with this patch and phoc-rotation-fixes as well, which removes the black areas and the panel. Recorded on a PC, 10 times slower.*
 
-**Choose one:** this patch already contains the three fixes of [phosh-rotation-fixes](../phosh-rotation-fixes/). Install only one of the two.
+**Choose one:** this patch already contains the three fixes of [phosh-rotation-fixes](../phosh-rotation-fixes/). [phosh-home-bar-landscape](../phosh-home-bar-landscape/) contains this patch and a higher home bar for landscape. Install only one of the three.
 
 The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these four diffs:
 

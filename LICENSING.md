@@ -1,12 +1,12 @@
 # Licences
 
-- `LICENSE` (MIT) covers what was written for this project: the `patch.sh` scripts and the texts. lean-wallpapers consists only of these; it contains no pictures. The recordings in `media/` were made for this project too, with apps drawn for it; they show the interface of phosh. The pictures of the keyboard (`media/keyboard*.png`) were drawn with Stevia, GPL-3.0-or-later; the app in them is a stand-in made for this project.
+- `LICENSE` (MIT) covers what was written for this project: the `patch.sh` scripts, `patches.sh` and the texts. lean-wallpapers consists only of these; it contains no pictures. The recordings in `media/` were made for this project too, with apps drawn for it; they show the interface of phosh. The pictures of the keyboard (`media/keyboard*.png`) were drawn with Stevia, GPL-3.0-or-later; the app in them is a stand-in made for this project.
 - It does **not** cover the diffs in `patches/` and the programs in `prebuilt/`. They stay under the licence of the project they come from. Texts: [LICENSES](LICENSES/).
 
 | Folder | Comes from | Licence |
 |---|---|---|
 | phoc-rotation-fixes | [FuriLabs/phoc](https://github.com/FuriLabs/phoc) | GPL-3.0-or-later; `layer-shell.c` also MIT |
-| phosh-rotation-fixes, phosh-switcher-cards | [FuriLabs/phosh](https://github.com/FuriLabs/phosh) | GPL-3.0-or-later |
+| phosh-rotation-fixes, phosh-switcher-cards, phosh-home-bar-landscape | [FuriLabs/phosh](https://github.com/FuriLabs/phosh) | GPL-3.0-or-later |
 | keyboard-lower-split | [World/Phosh/stevia](https://gitlab.gnome.org/World/Phosh/stevia) | GPL-3.0-or-later |
 | ofono2mm-signal-icon, ofono2mm-band-71 | [FuriLabs/ofono2mm](https://github.com/FuriLabs/ofono2mm) | GPL-2.0 (`LICENSE` there); its `debian/copyright` lists `main.py` and `mm_modem.py` as BSD-3-Clause |
 | andromeda-composer-watchdog, android-autostart-wait-for-keyboard | [FuriLabs/andromeda](https://github.com/FuriLabs/andromeda) | GPL-3.0-or-later |
@@ -20,6 +20,7 @@
 | `phoc-rotation-fixes/prebuilt/phoc` | GPL-3.0-or-later, contains gmobile (LGPL-2.1-or-later) | [FuriLabs/phoc, commit 998aaeeb5db3eb74f040beb1523202780e8eb150](https://github.com/FuriLabs/phoc/tree/998aaeeb5db3eb74f040beb1523202780e8eb150) plus `phoc-rotation-fixes/patches/*.patch` |
 | `phosh-rotation-fixes/prebuilt/phosh` | GPL-3.0-or-later, contains libcall-ui (LGPL-2.1-or-later) and libgnome-volume-control (GPL-2.0-or-later) | [FuriLabs/phosh, commit bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c](https://github.com/FuriLabs/phosh/tree/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c) plus `phosh-rotation-fixes/patches/*.patch` |
 | `phosh-switcher-cards/prebuilt/phosh` | as above | the same commit plus `phosh-switcher-cards/patches/*.patch` |
+| `phosh-home-bar-landscape/prebuilt/phosh` | as above | the same commit plus `phosh-home-bar-landscape/patches/*.patch` |
 | `keyboard-lower-split/prebuilt/phosh-osk-stevia` | GPL-3.0-or-later | [World/Phosh/stevia, tag v0.57.0](https://gitlab.gnome.org/World/Phosh/stevia/-/tree/v0.57.0) with the `debian/` folder of Debian's package 0.57.0-2, plus `keyboard-lower-split/patches/height-and-split.patch` |
 | `android-rotation/prebuilt/hwcomposer.andromeda.so` | Apache-2.0, MIT and similar, notices in `android-rotation/prebuilt/NOTICE` | [waydroid/android_hardware_waydroid, commit 03a4e996306ebbf394ad43a2d07d5a3a7b608719](https://github.com/waydroid/android_hardware_waydroid/tree/03a4e996306ebbf394ad43a2d07d5a3a7b608719) plus `android-rotation/patches/0*.patch` |
 
