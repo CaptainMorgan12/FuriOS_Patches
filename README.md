@@ -1,6 +1,6 @@
 # FuriOS_Patches
 
-Fixes for the FuriPhone FLX1s with FuriOS. With them, Android apps rotate together with the phone, the screen turns without glitches, and mobile signal and Wi-Fi work reliably.
+Fixes for the FuriPhone FLX1s with FuriOS. With them, Android apps rotate together with the phone, the screen turns without glitches, the keyboard leaves more room for the text, and mobile signal and Wi-Fi work reliably.
 
 ![The app switcher while the phone is turned to landscape and back, before and after the patches, 10 times slower](media/rotation.webp)
 
@@ -31,6 +31,12 @@ Each fix has its own folder. A small script installs it, and the same script can
 | [phoc-rotation-fixes](phoc-rotation-fixes/) 1.2 | Panels flash and parts of the screen turn black while it rotates | The last picture stays until everything is redrawn | Phone or shell |
 | [phosh-switcher-cards](phosh-switcher-cards/) 1.0 | The screen gets stuck in the wrong direction and the rotation lock is lost. With android-rotation, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once. | Phone or shell |
 | [phosh-rotation-fixes](phosh-rotation-fixes/) 1.1 | As above | A smaller version: apps in the switcher correct themselves a little later | Phone or shell |
+
+**Keyboard**
+
+| Patch | Without it | With it | Restart |
+|---|---|---|---|
+| [keyboard-lower-split](keyboard-lower-split/) 1.0 | In landscape, the keyboard covers more than half of the screen and hides the text field | It is lower, and split in two halves in landscape. The text field stays visible | None |
 
 **Android**
 
@@ -87,6 +93,7 @@ For experts: if your version differs, text files are still patched as long as ev
 - **Choose one: phosh-switcher-cards or phosh-rotation-fixes.** They replace the same file. You can install one over the other at any time.
 - **The cards in the app switcher show which app is open, not what is in it right now.** With phosh-switcher-cards, their pictures are from an earlier moment. Tap a card, and you see the current content.
 - **Android is upside down in landscape after a FuriOS update?** Then the new version turns the picture itself. Set `persist.andromeda.invert_buffer_transform` to false; the README of android-rotation explains how.
+- **keyboard-lower-split needs phoc-rotation-fixes 1.2 or newer**, if that patch is installed. With 1.1 the screen can stay in landscape while the keyboard is open.
 - All other patches are independent of each other.
 
 ## Undo and FuriOS updates
@@ -108,6 +115,7 @@ Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-bro
 | Android's display program (composer) | Android image 20-20250417 | Yes | Emulated, without a real Android |
 | Andromeda | 2.0.3 (92a235f) | Yes | Files only, Android not running |
 | ofono2mm | 1.9.1 (82d43ea) | Yes | Yes, without a real modem |
+| Keyboard (phosh-osk-stevia) | 0.57.0-2 | Yes | Emulated |
 | gnome-backgrounds | 51 | Yes | Yes, including two updates |
 | The scripts (`patch.sh`) | all | **Only lean-wallpapers, `install`** | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
 

@@ -1,0 +1,1122 @@
+osk: Allow to limit the height and to split the keyboard in landscape
+
+The height is computed from the physical size, so in landscape the keyboard covers more than half
+of a phone's screen. Add settings for the maximum height as a fraction of the screen's width, and
+for a gap that splits every layout in landscape. Completions, the clipboard button and the terminal
+shortcuts move into the gap. All settings are 0 by default, which gives the same picture as before.
+
+diff --git a/data/mobi.phosh.osk.gschema.xml b/data/mobi.phosh.osk.gschema.xml
+index 9aaa19f..808f0a1 100644
+--- a/data/mobi.phosh.osk.gschema.xml
++++ b/data/mobi.phosh.osk.gschema.xml
+@@ -45,6 +45,33 @@
+       </description>
+     </key>
+ 
++    <key name="max-height-portrait" type="d">
++      <range min="0.0" max="1.0"/>
++      <default>0.0</default>
++      <summary>Maximum height in portrait mode</summary>
++      <description>
++        Maximum height of the keys, as fraction of the screen's width. A value of 0.0 means no limit.
++      </description>
++    </key>
++
++    <key name="max-height-landscape" type="d">
++      <range min="0.0" max="1.0"/>
++      <default>0.0</default>
++      <summary>Maximum height in landscape mode</summary>
++      <description>
++        Maximum height of the keys, as fraction of the screen's height. A value of 0.0 means no limit.
++      </description>
++    </key>
++
++    <key name="split-landscape" type="d">
++      <range min="0.0" max="0.5"/>
++      <default>0.0</default>
++      <summary>Gap of the split keyboard in landscape mode</summary>
++      <description>
++        Width of the gap between the left and the right half in landscape mode, as fraction of the keyboard's width. A value of 0.0 means that the keyboard isn't split.
++      </description>
++    </key>
++
+     <key name="schema-migration" type='u'>
+       <default>0</default>
+       <summary>The schema migration state</summary>
+diff --git a/src/phosh-osk-stevia.c b/src/phosh-osk-stevia.c
+index 3f38c30..756148d 100644
+--- a/src/phosh-osk-stevia.c
++++ b/src/phosh-osk-stevia.c
+@@ -337,6 +337,11 @@ create_input_surface (PosApp *self)
+                           self->input_surface,
+                           "dead-zone",
+                           G_BINDING_SYNC_CREATE);
++  g_object_bind_property (self->size_manager,
++                          "split",
++                          self->input_surface,
++                          "split",
++                          G_BINDING_SYNC_CREATE);
+ 
+   g_signal_connect_object (self->hw_tracker, "notify::allow-active",
+                            G_CALLBACK (on_hw_tracker_allow_active_changed),
+diff --git a/src/pos-completion-bar.c b/src/pos-completion-bar.c
+index df67aef..3a5bef4 100644
+--- a/src/pos-completion-bar.c
++++ b/src/pos-completion-bar.c
+@@ -42,6 +42,8 @@ struct _PosCompletionBar {
+ 
+   PosCompletionsBox *completions_box;
+   GtkScrolledWindow *scrolled_window;
++  GtkWidget         *paste_button;
++  int                row_height;
+   GtkButton         *mode_button;
+   GtkPopover        *mode_popover;
+ 
+@@ -54,6 +56,13 @@ struct _PosCompletionBar {
+ G_DEFINE_TYPE (PosCompletionBar, pos_completion_bar, GTK_TYPE_BOX)
+ 
+ 
++static void
++set_row_height (GtkWidget *button, gpointer data)
++{
++  gtk_widget_set_size_request (button, -1, GPOINTER_TO_INT (data));
++}
++
++
+ static void
+ set_mode_symbol (PosCompletionBar *self, const char *mode_symbol)
+ {
+@@ -239,6 +248,7 @@ pos_completion_bar_class_init (PosCompletionBarClass *klass)
+   gtk_widget_class_bind_template_child (widget_class, PosCompletionBar, mode_button);
+   gtk_widget_class_bind_template_child (widget_class, PosCompletionBar, mode_popover);
+   gtk_widget_class_bind_template_child (widget_class, PosCompletionBar, scrolled_window);
++  gtk_widget_class_bind_template_child (widget_class, PosCompletionBar, paste_button);
+ 
+   gtk_widget_class_bind_template_callback (widget_class, on_completion_selected);
+   gtk_widget_class_bind_template_callback (widget_class, on_mode_button_clicked);
+@@ -273,4 +283,40 @@ pos_completion_bar_set_completions (PosCompletionBar *self, GStrv completions)
+   g_return_if_fail (POS_IS_COMPLETION_BAR (self));
+ 
+   pos_completion_box_set_completions (self->completions_box, completions);
++  if (self->row_height > 0)
++    gtk_container_foreach (GTK_CONTAINER (self->completions_box), set_row_height, GINT_TO_POINTER (self->row_height));
++}
++
++
++/**
++ * pos_completion_bar_set_row_height:
++ * @self: The completion bar
++ * @row_height: Height of a row in pixels, 0 for a single row
++ *
++ * With a row height the completions are shown one below the other with the paste
++ * button at the bottom. This needs little width, e.g. in the gap of a split keyboard.
++ */
++void
++pos_completion_bar_set_row_height (PosCompletionBar *self, int row_height)
++{
++  gboolean vertical = row_height > 0;
++  GtkOrientation orientation = vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL;
++
++  g_return_if_fail (POS_IS_COMPLETION_BAR (self));
++
++  self->row_height = row_height;
++  gtk_orientable_set_orientation (GTK_ORIENTABLE (self), orientation);
++  gtk_orientable_set_orientation (GTK_ORIENTABLE (self->completions_box), orientation);
++  gtk_box_set_spacing (GTK_BOX (self->completions_box), vertical ? 0 : 6);
++  gtk_scrolled_window_set_policy (self->scrolled_window,
++                                  vertical ? GTK_POLICY_EXTERNAL : GTK_POLICY_AUTOMATIC,
++                                  vertical ? GTK_POLICY_EXTERNAL : GTK_POLICY_NEVER);
++  gtk_widget_set_vexpand (GTK_WIDGET (self->scrolled_window), vertical);
++
++  /* Without a mode the button is empty, don't waste a row on it */
++  gtk_widget_set_visible (GTK_WIDGET (self->mode_button), !vertical || (self->mode_symbol && *self->mode_symbol));
++  gtk_box_reorder_child (GTK_BOX (self), self->paste_button, vertical ? 1 : 0);
++  gtk_widget_set_halign (self->paste_button, vertical ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
++  gtk_widget_set_size_request (self->paste_button, -1, vertical ? row_height : -1);
++  gtk_container_foreach (GTK_CONTAINER (self->completions_box), set_row_height, GINT_TO_POINTER (vertical ? row_height : -1));
+ }
+diff --git a/src/pos-completion-bar.h b/src/pos-completion-bar.h
+index 5824f28..daa33b0 100644
+--- a/src/pos-completion-bar.h
++++ b/src/pos-completion-bar.h
+@@ -15,6 +15,7 @@ G_BEGIN_DECLS
+ G_DECLARE_FINAL_TYPE (PosCompletionBar, pos_completion_bar, POS, COMPLETION_BAR, GtkBox)
+ 
+ PosCompletionBar *pos_completion_bar_new (void);
++void              pos_completion_bar_set_row_height (PosCompletionBar *self, int row_height);
+ void              pos_completion_bar_set_completions (PosCompletionBar *self,
+                                                       GStrv             completions);
+ 
+diff --git a/src/pos-completions-box.c b/src/pos-completions-box.c
+index d97d8de..9df5192 100644
+--- a/src/pos-completions-box.c
++++ b/src/pos-completions-box.c
+@@ -47,10 +47,12 @@ pos_completions_box_size_allocate (GtkWidget *widget, GtkAllocation *allocation)
+   g_autofree GtkRequestedSize *sizes = NULL;
+   gboolean homogeneous = FALSE;
+ 
+-  g_assert (gtk_orientable_get_orientation (GTK_ORIENTABLE (self)) == GTK_ORIENTATION_HORIZONTAL);
+-
+   GTK_WIDGET_CLASS (pos_completions_box_parent_class)->size_allocate (widget, allocation);
+ 
++  /* A plain list, e.g. in the gap of a split keyboard */
++  if (gtk_orientable_get_orientation (GTK_ORIENTABLE (self)) == GTK_ORIENTATION_VERTICAL)
++    return;
++
+   all_children = gtk_container_get_children (GTK_CONTAINER (self));
+   n_children = g_list_length (all_children);
+   if (!n_children)
+diff --git a/src/pos-input-surface.c b/src/pos-input-surface.c
+index f691224..ad6e39e 100644
+--- a/src/pos-input-surface.c
++++ b/src/pos-input-surface.c
+@@ -81,6 +81,7 @@ enum {
+   PROP_COMPLETION_ENABLED,
+   PROP_OSK_FEATURES,
+   PROP_MIN_HEIGHT,
++  PROP_SPLIT,
+   PROP_DEAD_ZONE,
+   PROP_LAST_PROP
+ };
+@@ -108,6 +109,7 @@ struct _PosInputSurface {
+   gboolean                 surface_visible;
+   PosInputSurfaceAnimation animation;
+   guint                       min_height;
++  double                      split;
+   guint                       dead_zone;
+ 
+   /* GNOME settings */
+@@ -149,6 +151,8 @@ struct _PosInputSurface {
+   PosCompleter               *completer;
+   PosCompleterManager        *completer_manager;
+   GtkWidget                  *completion_bar;
++  GtkWidget                  *bars_box;
++  GtkWidget                  *deck_overlay;
+   gboolean                    completion_enabled;
+   PhoshOskCompletionModeFlags completion_mode;
+   GBinding                   *mode_symbol_binding;
+@@ -1033,8 +1037,11 @@ on_visible_child_changed (PosInputSurface *self)
+ 
+   pos_input_surface_toggle_shortcuts_bar (self);
+ 
+-  if (!POS_IS_OSK_WIDGET (child))
++  if (!POS_IS_OSK_WIDGET (child)) {
++    /* No completions with e.g. emoji */
++    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_COMPLETER_ACTIVE]);
+     return;
++  }
+ 
+   osk = POS_OSK_WIDGET (child);
+   g_debug ("Switched to layout '%s'", pos_osk_widget_get_display_name (osk));
+@@ -1277,6 +1284,51 @@ pos_input_surface_set_osk_features (PosInputSurface *self, PhoshOskFeatures osk_
+ }
+ 
+ 
++static gboolean
++on_get_bar_position (GtkOverlay *overlay, GtkWidget *child, GdkRectangle *allocation, PosInputSurface *self)
++{
++  GtkWidget *osk = hdy_deck_get_visible_child (self->deck);
++
++  return POS_IS_OSK_WIDGET (osk) && pos_osk_widget_get_gap (POS_OSK_WIDGET (osk), allocation);
++}
++
++
++static void
++place_bar (PosInputSurface *self, GtkWidget *bar, gboolean in_gap)
++{
++  GtkWidget *parent = gtk_widget_get_parent (bar);
++  GtkWidget *place = in_gap ? self->deck_overlay : self->bars_box;
++
++  if (parent == place)
++    return;
++
++  g_object_ref (bar);
++  gtk_container_remove (GTK_CONTAINER (parent), bar);
++  if (in_gap) {
++    gtk_style_context_add_class (gtk_widget_get_style_context (bar), "in-gap");
++    gtk_overlay_add_overlay (GTK_OVERLAY (self->deck_overlay), bar);
++  } else {
++    gtk_style_context_remove_class (gtk_widget_get_style_context (bar), "in-gap");
++    gtk_box_pack_start (GTK_BOX (self->bars_box), bar, FALSE, FALSE, 0);
++    gtk_box_reorder_child (GTK_BOX (self->bars_box), bar, 0);
++  }
++  g_object_unref (bar);
++}
++
++
++/* In a split keyboard completions and shortcuts fit in the gap, so they don't need any height */
++static void
++update_bar_place (PosInputSurface *self)
++{
++  gboolean in_gap = self->split > 0.0 && POS_IS_OSK_WIDGET (hdy_deck_get_visible_child (self->deck));
++
++  place_bar (self, GTK_WIDGET (self->shortcuts_bar), in_gap);
++  place_bar (self, self->completion_bar, in_gap);
++  pos_completion_bar_set_row_height (POS_COMPLETION_BAR (self->completion_bar),
++                                     in_gap ? pos_osk_widget_get_key_height (POS_OSK_WIDGET (hdy_deck_get_visible_child (self->deck))) : 0);
++}
++
++
+ static void
+ update_osk_key_height (PosInputSurface *self, PosOskWidget *osk_widget)
+ {
+@@ -1284,6 +1336,23 @@ update_osk_key_height (PosInputSurface *self, PosOskWidget *osk_widget)
+ 
+   n_rows = pos_osk_widget_max_rows (osk_widget);
+   pos_osk_widget_set_key_height (osk_widget, self->min_height / n_rows);
++  pos_osk_widget_set_split (osk_widget, self->split);
++}
++
++
++static void
++pos_input_surface_set_split (PosInputSurface *self, double split)
++{
++  if (G_APPROX_VALUE (self->split, split, DBL_EPSILON))
++    return;
++
++  self->split = split;
++  for (int i = 0; i < self->osks->len; i++)
++    pos_osk_widget_set_split (g_ptr_array_index (self->osks, i), self->split);
++  pos_osk_widget_set_split (POS_OSK_WIDGET (self->osk_terminal), self->split);
++  update_bar_place (self);
++
++  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SPLIT]);
+ }
+ 
+ 
+@@ -1303,6 +1372,8 @@ pos_input_surface_set_min_height (PosInputSurface *self, guint min_height)
+   }
+   update_osk_key_height (self, POS_OSK_WIDGET (self->osk_terminal));
+ 
++  update_bar_place (self);
++
+   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_MIN_HEIGHT]);
+ }
+ 
+@@ -1343,6 +1414,9 @@ pos_input_surface_set_property (GObject      *object,
+   case PROP_MIN_HEIGHT:
+     pos_input_surface_set_min_height (self, g_value_get_uint (value));
+     break;
++  case PROP_SPLIT:
++    pos_input_surface_set_split (self, g_value_get_double (value));
++    break;
+   case PROP_DEAD_ZONE:
+     self->dead_zone = g_value_get_uint (value);
+     break;
+@@ -1389,6 +1463,9 @@ pos_input_surface_get_property (GObject    *object,
+   case PROP_MIN_HEIGHT:
+     g_value_set_uint (value, self->min_height);
+     break;
++  case PROP_SPLIT:
++    g_value_set_double (value, self->split);
++    break;
+   case PROP_DEAD_ZONE:
+     g_value_set_uint (value, self->dead_zone);
+     break;
+@@ -1839,6 +1916,9 @@ pos_input_surface_class_init (PosInputSurfaceClass *klass)
+                                                "/mobi/phosh/stevia/ui/input-surface.ui");
+   gtk_widget_class_bind_template_child (widget_class, PosInputSurface, clamp);
+   gtk_widget_class_bind_template_child (widget_class, PosInputSurface, completion_bar);
++  gtk_widget_class_bind_template_child (widget_class, PosInputSurface, bars_box);
++  gtk_widget_class_bind_template_child (widget_class, PosInputSurface, deck_overlay);
++  gtk_widget_class_bind_template_callback (widget_class, on_get_bar_position);
+   gtk_widget_class_bind_template_child (widget_class, PosInputSurface, deck);
+   gtk_widget_class_bind_template_child (widget_class, PosInputSurface, emoji_picker);
+   gtk_widget_class_bind_template_child (widget_class, PosInputSurface, keypad);
+@@ -1971,6 +2051,12 @@ pos_input_surface_class_init (PosInputSurfaceClass *klass)
+    *
+    * Minimal height in pixels this OSK should have
+    */
++  props[PROP_SPLIT] =
++    g_param_spec_double ("split", "", "",
++                         0.0, 0.5,
++                         0.0,
++                         G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
++
+   props[PROP_MIN_HEIGHT] =
+     g_param_spec_uint ("min-height", "", "",
+                        0, G_MAXUINT,
+@@ -2283,6 +2369,7 @@ pos_input_surface_init (PosInputSurface *self)
+   GAction *action;
+ 
+   gtk_widget_init_template (GTK_WIDGET (self));
++  g_signal_connect_object (self->deck, "notify::visible-child", G_CALLBACK (update_bar_place), self, G_CONNECT_SWAPPED);
+ 
+   self->bs_mode = POS_BACKSPACE_MODE_CHAR;
+   self->style_manager = pos_style_manager_new ();
+diff --git a/src/pos-osk-key.c b/src/pos-osk-key.c
+index e8af83c..2ea641c 100644
+--- a/src/pos-osk-key.c
++++ b/src/pos-osk-key.c
+@@ -45,6 +45,7 @@ struct _PosOskKey {
+   char             *style;
+   PosOskWidgetLayer layer;
+   GdkRectangle      box;
++  GdkRectangle      second_box;
+   gboolean          expand;
+   gboolean          pressed;
+ };
+@@ -492,3 +493,34 @@ pos_osk_key_get_expand (PosOskKey *self)
+ 
+   return self->expand;
+ }
++
++
++/**
++ * pos_osk_key_set_second_box:
++ * @self: The key
++ * @box:(nullable): The box of the key's second half
++ *
++ * A key can consist of two halves, e.g. the space bar of a split keyboard. %NULL means
++ * that there's only one part.
++ */
++void
++pos_osk_key_set_second_box (PosOskKey *self, const GdkRectangle *box)
++{
++  g_return_if_fail (POS_IS_OSK_KEY (self));
++
++  self->second_box = box ? *box : (GdkRectangle){ 0 };
++}
++
++/**
++ * pos_osk_key_get_second_box:
++ * @self: The key
++ *
++ * Returns:(nullable): The box of the key's second half if there is one
++ */
++const GdkRectangle *
++pos_osk_key_get_second_box (PosOskKey *self)
++{
++  g_return_val_if_fail (POS_IS_OSK_KEY (self), NULL);
++
++  return self->second_box.width > 0 ? &self->second_box : NULL;
++}
+diff --git a/src/pos-osk-key.h b/src/pos-osk-key.h
+index e8f3738..283dcf5 100644
+--- a/src/pos-osk-key.h
++++ b/src/pos-osk-key.h
+@@ -39,6 +39,8 @@ PosOskWidgetLayer   pos_osk_key_get_layer (PosOskKey *self);
+ GStrv               pos_osk_key_get_symbols (PosOskKey *self);
+ void                pos_osk_key_set_box (PosOskKey *self, const GdkRectangle *box);
+ const GdkRectangle *pos_osk_key_get_box (PosOskKey *self);
++void                pos_osk_key_set_second_box (PosOskKey *self, const GdkRectangle *box);
++const GdkRectangle *pos_osk_key_get_second_box (PosOskKey *self);
+ gboolean            pos_osk_key_get_expand (PosOskKey *self);
+ 
+ G_END_DECLS
+diff --git a/src/pos-osk-widget.c b/src/pos-osk-widget.c
+index 7cd3aa9..5ec24f2 100644
+--- a/src/pos-osk-widget.c
++++ b/src/pos-osk-widget.c
+@@ -135,6 +135,7 @@ struct _PosOskWidget {
+   int width, height;
+   PosOskWidgetLayout layout;
+   guint key_height;
++  double split;
+ 
+   GtkStyleContext   *key_context;
+   PosOskWidgetLayer  layer;
+@@ -883,6 +884,10 @@ pos_osk_widget_set_key_pressed (PosOskWidget *self, PosOskKey *key, gboolean pre
+   pos_osk_key_set_pressed (key, pressed);
+   box = pos_osk_key_get_box (key);
+   gtk_widget_queue_draw_area (GTK_WIDGET (self), box->x, box->y, box->width, box->height);
++  if (pos_osk_key_get_second_box (key)) {
++    box = pos_osk_key_get_second_box (key);
++    gtk_widget_queue_draw_area (GTK_WIDGET (self), box->x, box->y, box->width, box->height);
++  }
+ }
+ 
+ 
+@@ -937,6 +942,45 @@ set_caps_lock (PosOskWidget *self, gboolean caps_lock)
+ }
+ 
+ 
++/* The nearest key of the row, nothing in the middle of the gap */
++static PosOskKey *
++locate_key_split (PosOskWidgetRow *row, double x, double tolerance)
++{
++  PosOskKey *nearest = NULL;
++  double min = G_MAXDOUBLE;
++  guint n_keys = pos_osk_widget_row_get_num_keys (row);
++
++  for (int k = 0; k < n_keys; k++) {
++    PosOskKey *key = pos_osk_widget_row_get_key (row, k);
++    const GdkRectangle *box = pos_osk_key_get_box (key);
++    double distance = 0.0;
++
++    /* Left of the first and right of the last key count for these */
++    if (x < box->x)
++      distance = k == 0 ? 0.0 : box->x - x;
++    else if (x > box->x + box->width)
++      distance = k == n_keys - 1 ? 0.0 : x - (box->x + box->width);
++
++    /* The second half of the space bar */
++    if (pos_osk_key_get_second_box (key)) {
++      const GdkRectangle *second = pos_osk_key_get_second_box (key);
++
++      if (x >= second->x && x <= second->x + second->width)
++        distance = 0.0;
++      else
++        distance = MIN (distance, x < second->x ? second->x - x : x - (second->x + second->width));
++    }
++
++    if (distance < min) {
++      min = distance;
++      nearest = key;
++    }
++  }
++
++  return min <= tolerance ? nearest : NULL;
++}
++
++
+ static PosOskKey *
+ pos_osk_widget_locate_key (PosOskWidget *self, double x, double y)
+ {
+@@ -953,6 +997,9 @@ pos_osk_widget_locate_key (PosOskWidget *self, double x, double y)
+   g_return_val_if_fail (row_num < self->layout.n_rows, NULL);
+ 
+   row = pos_osk_widget_get_row (self, row_num);
++  if (self->split > 0.0)
++    return locate_key_split (row, pos_x, 0.5 * layer->key_width);
++
+   pos_x -= row->offset_x * layer->key_width;
+   for (int k = 0; k < pos_osk_widget_row_get_num_keys (row); k++) {
+     key = pos_osk_widget_row_get_key (row, k);
+@@ -1009,7 +1056,9 @@ pos_osk_widget_key_press (PosOskWidget *self, double x, double y)
+   PosOskKey *key = NULL;
+ 
+   key = pos_osk_widget_locate_key (self, x, y);
+-  g_return_val_if_fail (key != NULL, GDK_EVENT_PROPAGATE);
++  /* Nothing to press in the gap of a split keyboard */
++  if (key == NULL)
++    return GDK_EVENT_PROPAGATE;
+ 
+   if (self->current) {
+     g_warning ("Got button press event for %s while another key %s is pressed",
+@@ -1179,7 +1228,7 @@ pos_osk_widget_touch_event (GtkWidget *widget, GdkEventTouch *event)
+ 
+     key = pos_osk_widget_locate_key (self, event->x, event->y);
+     if (self->current && key != self->current) {
+-      gboolean accept = !!(self->features & PHOSH_OSK_FEATURE_KEY_DRAG);
++      gboolean accept = key != NULL && (self->features & PHOSH_OSK_FEATURE_KEY_DRAG);
+ 
+       g_debug ("Crossed key boundary, %s", accept ? "accepting" : "canceling");
+       if (accept) {
+@@ -1210,7 +1259,7 @@ pos_osk_widget_motion_notify_event (GtkWidget *widget, GdkEventMotion *event)
+ 
+   key = pos_osk_widget_locate_key (self, event->x, event->y);
+   if (self->current && key != self->current) {
+-    gboolean accept = !!(self->features & PHOSH_OSK_FEATURE_KEY_DRAG);
++    gboolean accept = key != NULL && (self->features & PHOSH_OSK_FEATURE_KEY_DRAG);
+ 
+     g_debug ("Crossed key boundary, %s", accept ? "accepting" : "canceling");
+     if (accept) {
+@@ -1439,11 +1488,10 @@ render_icon (cairo_t            *cr,
+ 
+ 
+ static void
+-draw_key (PosOskWidget *self, PosOskKey *key, cairo_t *cr)
++draw_key (PosOskWidget *self, PosOskKey *key, const GdkRectangle *box, gboolean with_label, cairo_t *cr)
+ {
+   GdkRGBA fg_color;
+   GtkStateFlags state;
+-  const GdkRectangle *box;
+   g_autofree char *style = NULL;
+   g_autofree char *icon = NULL;
+   g_autofree char *label = NULL;
+@@ -1468,7 +1516,6 @@ draw_key (PosOskWidget *self, PosOskKey *key, cairo_t *cr)
+ 
+   cairo_save (cr);
+ 
+-  box = pos_osk_key_get_box (key);
+   cairo_translate (cr, box->x, box->y);
+   cairo_rectangle (cr, 0.0, 0.0, box->width, box->height);
+   cairo_clip (cr);
+@@ -1478,7 +1525,7 @@ draw_key (PosOskWidget *self, PosOskKey *key, cairo_t *cr)
+ 
+   render_outline (cr, self->key_context, box);
+ 
+-  if (self->mode == POS_OSK_WIDGET_MODE_KEYBOARD) {
++  if (self->mode == POS_OSK_WIDGET_MODE_KEYBOARD && with_label) {
+     if (icon) {
+       GdkScreen *screen = gtk_widget_get_screen (GTK_WIDGET (self));
+       GtkIconTheme *icon_theme = gtk_icon_theme_get_for_screen (screen);
+@@ -1550,10 +1597,11 @@ pos_osk_widget_size_allocate (GtkWidget *widget, GdkRectangle *allocation)
+   for (int l = 0; l <= POS_OSK_WIDGET_LAST_LAYER; l++) {
+     PosOskWidgetKeyboardLayer *layer = pos_osk_widget_get_keyboard_layer (self, l);
+     guint off_y;
++    double gap = self->split * self->width, middle = 0.5 * layer->width;
+ 
+-    layer->key_width = self->width / layer->width;
++    layer->key_width = (self->width - gap) / layer->width;
+     layer->key_height = self->key_height;
+-    layer->offset_x = 0.5 * (self->width - (layer->width * layer->key_width));
++    layer->offset_x = 0.5 * (self->width - gap - (layer->width * layer->key_width));
+     off_y = self->height - (layer->n_rows * layer->key_height);
+ 
+     /* Precalc all key positions */
+@@ -1563,13 +1611,26 @@ pos_osk_widget_size_allocate (GtkWidget *widget, GdkRectangle *allocation)
+ 
+       for (int k = 0; k < pos_osk_widget_row_get_num_keys (row); k++) {
+         PosOskKey *key = pos_osk_widget_row_get_key (row, k);
+-        GdkRectangle box;
++        GdkRectangle box, second = { 0 };
+ 
+         box.x = c * layer->key_width;
+         box.y = off_y + r * layer->key_height;
+         box.width = pos_osk_key_get_width (key) * layer->key_width;
+         box.height = layer->key_height;
++        if (gap > 0.0) {
++          double w = pos_osk_key_get_width (key);
++
++          if (c < middle && c + w > middle && w > 1.5) {
++            second = box;
++            box.width = (middle - c) * layer->key_width;
++            second.x = middle * layer->key_width + gap;
++            second.width -= box.width;
++          }
++          else if (c + 0.5 * w > middle + 0.01)
++            box.x += gap;
++        }
+         pos_osk_key_set_box (key, &box);
++        pos_osk_key_set_second_box (key, second.width ? &second : NULL);
+ 
+         c += pos_osk_key_get_width (key);
+       }
+@@ -1603,7 +1664,12 @@ pos_osk_widget_draw (GtkWidget *widget, cairo_t *cr)
+     for (int k = 0; k < pos_osk_widget_row_get_num_keys (row); k++) {
+       PosOskKey *key = pos_osk_widget_row_get_key (row, k);
+ 
+-      draw_key (self, key, cr);
++      const GdkRectangle *box = pos_osk_key_get_box (key), *second = pos_osk_key_get_second_box (key);
++
++      /* A short half doesn't have enough space for the label */
++      draw_key (self, key, box, !second || box->width > 1.5 * layer->key_width, cr);
++      if (second)
++        draw_key (self, key, second, FALSE, cr);
+     }
+   }
+ 
+@@ -2173,6 +2239,83 @@ pos_osk_widget_set_features (PosOskWidget *self, PhoshOskFeatures features)
+ }
+ 
+ 
++guint
++pos_osk_widget_get_key_height (PosOskWidget *self)
++{
++  g_return_val_if_fail (POS_IS_OSK_WIDGET (self), 0);
++
++  return self->key_height;
++}
++
++
++/**
++ * pos_osk_widget_get_gap:
++ * @self: The osk widget
++ * @gap:(out): The gap
++ *
++ * Get the space between the two halves that is free in all rows.
++ *
++ * Returns: %TRUE if the keyboard is split, otherwise %FALSE
++ */
++gboolean
++pos_osk_widget_get_gap (PosOskWidget *self, GdkRectangle *gap)
++{
++  PosOskWidgetKeyboardLayer *layer;
++  int left = 0, right = G_MAXINT;
++  double middle;
++
++  g_return_val_if_fail (POS_IS_OSK_WIDGET (self), FALSE);
++
++  if (self->split <= 0.0 || self->layout.n_rows == 0)
++    return FALSE;
++
++  layer = pos_osk_widget_get_current_layer (self);
++  middle = 0.5 * layer->width * layer->key_width + 0.5 * self->split * self->width;
++  for (int r = 0; r < self->layout.n_rows; r++) {
++    PosOskWidgetRow *row = pos_osk_widget_get_row (self, r);
++
++    for (int k = 0; k < pos_osk_widget_row_get_num_keys (row); k++) {
++      PosOskKey *key = pos_osk_widget_row_get_key (row, k);
++      const GdkRectangle *box = pos_osk_key_get_box (key), *second = pos_osk_key_get_second_box (key);
++
++      if (box->x + 0.5 * box->width < middle)
++        left = MAX (left, box->x + box->width);
++      else
++        right = MIN (right, box->x);
++      if (second)
++        right = MIN (right, second->x);
++    }
++  }
++
++  gap->x = layer->offset_x + left;
++  gap->y = self->height - (layer->n_rows * layer->key_height);
++  gap->width = right == G_MAXINT ? 0 : right - left;
++  gap->height = self->layout.n_rows * layer->key_height;
++
++  return gap->width > layer->key_width;
++}
++
++
++/**
++ * pos_osk_widget_set_split:
++ * @self: The osk widget
++ * @split: Width of the gap as fraction of the widget's width, 0.0 for none
++ *
++ * Moves the keys to the left and to the right side.
++ */
++void
++pos_osk_widget_set_split (PosOskWidget *self, double split)
++{
++  g_return_if_fail (POS_IS_OSK_WIDGET (self));
++
++  if (G_APPROX_VALUE (self->split, split, DBL_EPSILON))
++    return;
++
++  self->split = split;
++  gtk_widget_queue_resize (GTK_WIDGET (self));
++}
++
++
+ void
+ pos_osk_widget_set_key_height (PosOskWidget *self, guint key_height)
+ {
+diff --git a/src/pos-osk-widget.h b/src/pos-osk-widget.h
+index b006eb6..92b544b 100644
+--- a/src/pos-osk-widget.h
++++ b/src/pos-osk-widget.h
+@@ -40,6 +40,9 @@ const char       *pos_osk_widget_get_region (PosOskWidget *self);
+ void              pos_osk_widget_set_features (PosOskWidget *self, PhoshOskFeatures features);
+ const char *const *pos_osk_widget_get_symbols (PosOskWidget *self);
+ void              pos_osk_widget_set_key_height (PosOskWidget *self, guint key_height);
++guint             pos_osk_widget_get_key_height (PosOskWidget *self);
++void              pos_osk_widget_set_split (PosOskWidget *self, double split);
++gboolean          pos_osk_widget_get_gap (PosOskWidget *self, GdkRectangle *gap);
+ guint             pos_osk_widget_max_rows (PosOskWidget *self);
+ 
+ G_END_DECLS
+diff --git a/src/pos-size-manager.c b/src/pos-size-manager.c
+index 488cdef..7b0ba50 100644
+--- a/src/pos-size-manager.c
++++ b/src/pos-size-manager.c
+@@ -28,6 +28,7 @@ enum {
+   PROP_0,
+   PROP_HEIGHT,
+   PROP_DEAD_ZONE,
++  PROP_SPLIT,
+   PROP_LAST_PROP
+ };
+ static GParamSpec *props[PROP_LAST_PROP];
+@@ -38,6 +39,7 @@ struct _PosSizeManager {
+   PosOutput *output;
+   guint      height;
+   guint      dead_zone;
++  double     split;
+ 
+   GSettings *settings;
+ };
+@@ -55,6 +57,17 @@ set_height (PosSizeManager *self, guint height)
+ }
+ 
+ 
++static void
++set_split (PosSizeManager *self, double split)
++{
++  if (G_APPROX_VALUE (self->split, split, DBL_EPSILON))
++    return;
++
++  self->split = split;
++  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SPLIT]);
++}
++
++
+ static void
+ set_dead_zone (PosSizeManager *self, guint dead_zone)
+ {
+@@ -76,6 +89,9 @@ set_dead_zone (PosSizeManager *self, guint dead_zone)
+ #define TABLET_LANDSCAPE_MIN_HEIGHT 100 /* mm */
+ #define TARGET_LANDSCAPE_PHYS_HEIGHT 45 /* mm */
+ 
++/* Lowest height a limit can lead to, in logical pixels: 4 rows of 24 px */
++#define MIN_LIMITED_HEIGHT 96
++
+ static guint
+ calc_height (PosOutput *output, guint *dead_zone, PhoshOskScalingFlags flags)
+ {
+@@ -141,6 +157,27 @@ calc_height (PosOutput *output, guint *dead_zone, PhoshOskScalingFlags flags)
+ }
+ 
+ 
++static guint
++limit_height (PosSizeManager *self, guint height)
++{
++  double limit;
++
++  if (!self->output)
++    return height;
++
++  if (pos_output_is_portrait (self->output))
++    limit = g_settings_get_double (self->settings, "max-height-portrait") * pos_output_get_logical_width (self->output);
++  else
++    limit = g_settings_get_double (self->settings, "max-height-landscape") * pos_output_get_logical_height (self->output);
++
++  if (limit <= 0.0)
++    return height;
++
++  /* Most layouts have four rows, don't leave odd pixels above them */
++  return MIN (height, MAX ((guint)limit / 4 * 4, MIN_LIMITED_HEIGHT));
++}
++
++
+ static void
+ recalc_surface_size (PosSizeManager *self)
+ {
+@@ -148,11 +185,13 @@ recalc_surface_size (PosSizeManager *self)
+   PhoshOskScalingFlags flags;
+ 
+   flags = g_settings_get_flags (self->settings, "scaling");
+-  height = calc_height (self->output, &dead_zone, flags);
++  height = limit_height (self, calc_height (self->output, &dead_zone, flags));
+   g_debug ("Target OSK height: %d, dead zone: %d", height, dead_zone);
+ 
+   set_height (self, height);
+   set_dead_zone (self, dead_zone);
++  set_split (self, self->output && !pos_output_is_portrait (self->output) ?
++             g_settings_get_double (self->settings, "split-landscape") : 0.0);
+ }
+ 
+ 
+@@ -230,6 +269,9 @@ pos_size_manager_get_property (GObject    *object,
+   case PROP_DEAD_ZONE:
+     g_value_set_uint (value, self->dead_zone);
+     break;
++  case PROP_SPLIT:
++    g_value_set_double (value, self->split);
++    break;
+   default:
+     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
+     break;
+@@ -278,6 +320,17 @@ pos_size_manager_class_init (PosSizeManagerClass *klass)
+                        0,
+                        G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+ 
++  /**
++   * PosSizeManager:split:
++   *
++   * Width of the gap in the middle of the keyboard as fraction of its width.
++   */
++  props[PROP_SPLIT] =
++    g_param_spec_double ("split", "", "",
++                         0.0, 0.5,
++                         0.0,
++                         G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
++
+   g_object_class_install_properties (object_class, PROP_LAST_PROP, props);
+ }
+ 
+@@ -287,7 +340,14 @@ pos_size_manager_init (PosSizeManager *self)
+ {
+   PosWayland *wayland = pos_wayland_get_default ();
+ 
++  const char * const keys[] = { "max-height-portrait", "max-height-landscape", "split-landscape" };
++
+   self->settings = g_settings_new (SCALING_SCHEMA_ID);
++  for (guint i = 0; i < G_N_ELEMENTS (keys); i++) {
++    g_autofree char *signal = g_strconcat ("changed::", keys[i], NULL);
++
++    g_signal_connect_object (self->settings, signal, G_CALLBACK (on_scaling_key_changed), self, G_CONNECT_SWAPPED);
++  }
+ 
+   g_signal_connect_object (self->settings,
+                            "changed::" SCALING_KEY,
+diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
+index 002310c..2a28035 100644
+--- a/src/stylesheet/common.css
++++ b/src/stylesheet/common.css
+@@ -115,6 +115,12 @@ pos-completion-bar button {
+   font-weight: bold;
+ }
+ 
++/* In the gap of a split keyboard */
++pos-completion-bar.in-gap button {
++  padding: 0 6px;
++  min-height: 0;
++}
++
+ pos-completion-bar button:disabled {
+   color: mix(@pos_fg_color, @pos_bg_color, 0.5);
+ }
+@@ -143,6 +149,18 @@ pos-shortcuts-bar button {
+   margin: 2px 2px 2px 0px;
+ }
+ 
++/* In the gap of a split keyboard */
++pos-shortcuts-bar.in-gap flowboxchild {
++  padding: 0;
++}
++
++pos-shortcuts-bar.in-gap button {
++  padding: 0 4px;
++  min-width: 36px;
++  min-height: 32px;
++  margin: 2px;
++}
++
+ /* FIXME: an override to prevent double highlighting on some buttons */
+ pos-shortcuts-bar button:hover {
+   background: shade(@pos_key_bg_color, 0.75);
+diff --git a/src/ui/completion-bar.ui b/src/ui/completion-bar.ui
+index b74a2e9..d8376f7 100644
+--- a/src/ui/completion-bar.ui
++++ b/src/ui/completion-bar.ui
+@@ -5,7 +5,7 @@
+     <property name="visible">1</property>
+     <property name="height-request">32</property>
+     <child>
+-      <object class="GtkButton">
++      <object class="GtkButton" id="paste_button">
+         <property name="visible">1</property>
+         <property name="halign">start</property>
+         <property name="action-name">win.clipboard-paste</property>
+diff --git a/src/ui/input-surface.ui b/src/ui/input-surface.ui
+index f27c847..150a2b2 100644
+--- a/src/ui/input-surface.ui
++++ b/src/ui/input-surface.ui
+@@ -10,7 +10,7 @@
+         <property name="tightening-threshold" bind-source="clamp" bind-property="maximum-size" bind-flags="sync-create"/>
+         <property name="margin-bottom" bind-source="PosInputSurface" bind-property="dead-zone" bind-flags="sync-create"/>
+         <child>
+-          <object class="GtkBox">
++          <object class="GtkBox" id="bars_box">
+             <property name="visible">1</property>
+             <property name="orientation">vertical</property>
+             <child>
+@@ -28,6 +28,11 @@
+                 <signal name="notify::num-shortcuts" handler="on_num_shortcuts_changed" object="PosInputSurface" swapped="yes"/>
+               </object>
+             </child>
++            <child>
++              <object class="GtkOverlay" id="deck_overlay">
++                <property name="visible">1</property>
++                <property name="vexpand">1</property>
++                <signal name="get-child-position" handler="on_get_bar_position" object="PosInputSurface" swapped="no"/>
+             <child>
+               <object class="HdyDeck" id="deck">
+                 <property name="visible">1</property>
+@@ -66,6 +71,8 @@
+                 </child>
+               </object>
+             </child>
++              </object>
++            </child>
+           </object>
+         </child>
+       </object>
+diff --git a/src/ui/shortcuts-bar.ui b/src/ui/shortcuts-bar.ui
+index 32b16e6..5b7c280 100644
+--- a/src/ui/shortcuts-bar.ui
++++ b/src/ui/shortcuts-bar.ui
+@@ -10,7 +10,7 @@
+         <property name="hexpand">1</property>
+         <property name="propagate-natural-width">1</property>
+         <property name="vscrollbar-policy">never</property>
+-        <property name="min-content-width">200</property>
++        <property name="min-content-width">100</property>
+         <child>
+           <object class="GtkFlowBox" id="shortcuts_box">
+             <property name="visible">1</property>
+diff --git a/tests/meson.build b/tests/meson.build
+index 89a8c29..5722571 100644
+--- a/tests/meson.build
++++ b/tests/meson.build
+@@ -26,6 +26,7 @@ tests = [
+   'input-surface',
+   'load-layouts',
+   'osk-widget',
++  'osk-split',
+   'completers',
+   'emoji-db',
+   'size-manager',
+diff --git a/tests/test-osk-split.c b/tests/test-osk-split.c
+new file mode 100644
+index 0000000..a15765b
+--- /dev/null
++++ b/tests/test-osk-split.c
+@@ -0,0 +1,176 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ *
++ * Split keyboard: every key of every layout has to stay what it is and can be pressed at its place
++ */
++
++#include "pos-osk-widget.c"
++
++#include "pos-main.h"
++#include "pos-resources.h"
++
++#define GNOME_DESKTOP_USE_UNSTABLE_API
++#include <libgnome-desktop/gnome-xkb-info.h>
++
++static guint n_keys, n_layouts, n_second;
++
++
++static void
++allocate (PosOskWidget *widget, int width, int height)
++{
++  GdkRectangle allocation = { 0, 0, width, height };
++
++  pos_osk_widget_set_key_height (widget, height / pos_osk_widget_max_rows (widget));
++  gtk_widget_show (GTK_WIDGET (widget));
++  pos_osk_widget_size_allocate (GTK_WIDGET (widget), &allocation);
++}
++
++
++static char *
++describe (PosOskWidget *widget)
++{
++  GString *str = g_string_new (NULL);
++
++  for (int l = 0; l <= POS_OSK_WIDGET_LAST_LAYER; l++) {
++    for (int r = 0; r < widget->layout.n_rows; r++) {
++      PosOskWidgetRow *row = pos_osk_widget_get_layer_row (widget, l, r);
++
++      for (int k = 0; k < pos_osk_widget_row_get_num_keys (row); k++) {
++        PosOskKey *key = pos_osk_widget_row_get_key (row, k);
++
++        g_string_append_printf (str, "%s|%s|%d|%.2f;", pos_osk_key_get_symbol (key) ?: "", pos_osk_key_get_label (key) ?: "",
++                                pos_osk_key_get_use (key), pos_osk_key_get_width (key));
++      }
++      g_string_append_c (str, '\n');
++    }
++  }
++  return g_string_free (str, FALSE);
++}
++
++
++static void
++check_layout (PosOskWidget *widget, const char *name, int width, int height, double split)
++{
++  g_autofree char *before = describe (widget);
++  g_autofree char *after = NULL;
++
++  pos_osk_widget_set_split (widget, split);
++  allocate (widget, width, height);
++
++  for (int l = 0; l <= POS_OSK_WIDGET_LAST_LAYER; l++) {
++    PosOskWidgetKeyboardLayer *layer = pos_osk_widget_get_keyboard_layer (widget, l);
++
++    if (layer->width <= 0.0)
++      continue;
++    widget->layer = l;
++    for (int r = 0; r < widget->layout.n_rows; r++) {
++      PosOskWidgetRow *row = pos_osk_widget_get_layer_row (widget, l, r);
++      int end = 0;
++
++      for (int k = 0; k < pos_osk_widget_row_get_num_keys (row); k++) {
++        PosOskKey *key = pos_osk_widget_row_get_key (row, k);
++        const GdkRectangle *box = pos_osk_key_get_box (key);
++
++        /* In order, not on top of each other, on the screen */
++        if (box->x < end - 1 || box->x + box->width + layer->offset_x > width + 1 || box->width < 10)
++          g_error ("%s split %.2f layer %d row %d key %d (%s): x %d width %d, previous end %d", name, split, l, r, k,
++                   pos_osk_key_get_symbol (key), box->x, box->width, end);
++        end = box->x + box->width;
++
++        /* Pressed in the middle and near both edges */
++        for (int p = 0; p < 3; p++) {
++          double x = layer->offset_x + box->x + (p == 0 ? 0.5 * box->width : p == 1 ? 3 : box->width - 3);
++          PosOskKey *hit = pos_osk_widget_locate_key (widget, x, box->y + 0.5 * box->height);
++
++          if (hit != key)
++            g_error ("%s split %.2f layer %d row %d: %s pressed, got %s", name, split, l, r, pos_osk_key_get_symbol (key),
++                     hit ? pos_osk_key_get_symbol (hit) : "nothing");
++        }
++        /* The second half of the space bar belongs to the same key, on the other side of the gap */
++        if (pos_osk_key_get_second_box (key)) {
++          const GdkRectangle *second = pos_osk_key_get_second_box (key);
++
++          g_assert_cmpfloat (split, >, 0.0);
++          g_assert_cmpint (second->x, >=, box->x + box->width);
++          g_assert_true (pos_osk_widget_locate_key (widget, layer->offset_x + second->x + 0.5 * second->width, second->y + 0.5 * second->height) == key);
++          end = second->x + second->width;
++          n_second++;
++        }
++        n_keys++;
++      }
++    }
++
++    if (split > 0.0 && l == 0) {
++      GdkRectangle gap;
++
++      /* Nothing in the middle of the gap, the gap is where the bar goes */
++      if (pos_osk_widget_get_gap (widget, &gap)) {
++        g_assert_null (pos_osk_widget_locate_key (widget, gap.x + 0.5 * gap.width, gap.y + 0.5 * gap.height));
++        g_assert_cmpint (gap.width, >=, 0.4 * split * width);
++      } else {
++        g_test_message ("%s: no gap in the first row", name);
++      }
++    }
++  }
++  widget->layer = 0;
++
++  after = describe (widget);
++  g_assert_cmpstr (before, ==, after);
++
++  /* And back */
++  pos_osk_widget_set_split (widget, 0.0);
++  allocate (widget, width, height);
++}
++
++
++static void
++test_split_all_layouts (void)
++{
++  g_autoptr (GError) err = NULL;
++  g_auto (GStrv) names = NULL;
++  g_autoptr (GnomeXkbInfo) xkbinfo = gnome_xkb_info_new ();
++  GResource *resource;
++
++  pos_init ();
++  resource = pos_get_resource ();
++  names = g_resource_enumerate_children (resource, "/mobi/phosh/stevia/layouts", G_RESOURCE_LOOKUP_FLAGS_NONE, &err);
++  g_assert_no_error (err);
++  g_resource_unref (resource);
++
++  for (int i = 0; names[i]; i++) {
++    PosOskWidget *widget;
++    g_autofree char *layout_id = NULL;
++    const char *layout = "terminal", *variant = NULL;
++
++    if (!g_str_has_suffix (names[i], ".json"))
++      continue;
++
++    layout_id = g_strndup (names[i], strlen (names[i]) - 5);
++    if (g_strcmp0 (layout_id, "terminal"))
++      g_assert_true (gnome_xkb_info_get_layout_info (xkbinfo, layout_id, NULL, NULL, &layout, &variant));
++    widget = g_object_ref_sink (pos_osk_widget_new (PHOSH_OSK_FEATURE_DEFAULT));
++    pos_osk_widget_set_layout (widget, "doesnotmatter", layout_id, "Display Name", layout, variant, &err);
++    g_assert_no_error (err);
++
++    check_layout (widget, layout_id, 800, 164, 0.0);
++    check_layout (widget, layout_id, 800, 164, 0.22);
++    check_layout (widget, layout_id, 800, 164, 0.12);
++    check_layout (widget, layout_id, 1024, 200, 0.22);
++    check_layout (widget, layout_id, 640, 132, 0.22);
++    check_layout (widget, layout_id, 360, 222, 0.0);
++    n_layouts++;
++    g_assert_finalize_object (widget);
++  }
++  g_print ("# %u layouts, %u keys, %u second halves checked\n", n_layouts, n_keys, n_second);
++}
++
++
++int
++main (int argc, char *argv[])
++{
++  gtk_test_init (&argc, &argv, NULL);
++
++  g_test_add_func ("/pos/osk-widget/split-all-layouts", test_split_all_layouts);
++
++  return g_test_run ();
++}

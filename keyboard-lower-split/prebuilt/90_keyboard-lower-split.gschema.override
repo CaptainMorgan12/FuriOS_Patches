@@ -1,0 +1,5 @@
+# Defaults of keyboard-lower-split. 0 switches a limit or the split off. Change them with gsettings, see the README.
+[mobi.phosh.osk]
+max-height-portrait=0.618
+max-height-landscape=0.46
+split-landscape=0.23
