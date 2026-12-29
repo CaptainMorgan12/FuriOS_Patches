@@ -8,14 +8,16 @@
 # ROOT=<folder> works on a mounted FuriOS file system instead of the running one.
 
 NAME=android-rotation
-REVISION=1.0
+REVISION=1.2
 PACKAGE=andromeda
 VERSION=2.0.3+git20261127210801.92a235f.forky.production
 PATCHES=android-files.patch
 # kind, packaged file or name in the patch, file, mode, sha256 of the original, sha256 when patched
 ITEMS='
-text vendor/etc/furios-patches-rotation.sh /var/lib/andromeda/overlay/vendor/etc/furios-patches-rotation.sh 644 absent a05be1cd23f8842742d0e131e5346d656689e98697408bc51d72b61aed025ca6
-text vendor/etc/init/furios-patches-rotation.rc /var/lib/andromeda/overlay/vendor/etc/init/furios-patches-rotation.rc 644 absent 675d9fa240b012c6ae6a59ad8309e7b88e8462e8a2afd0321d43807c08eb49ac
+text vendor/etc/furios-patches-rotation.sh /var/lib/andromeda/overlay/vendor/etc/furios-patches-rotation.sh 644 absent 9c97fff20c2d35e2ed0ed62ebdbabb6e09928a086b1f95068eb8fb1ae1022920
+text vendor/etc/init/furios-patches-rotation.rc /var/lib/andromeda/overlay/vendor/etc/init/furios-patches-rotation.rc 644 absent f621c155252a01d4683078feecc791db8b1a877a582a9a2e60e73cffaf6c07f3
+text vendor/etc/furios-patches-fill.sh /var/lib/andromeda/overlay/vendor/etc/furios-patches-fill.sh 644 absent 305f2a0fe0934a30273d3eba3470d6aa16a8501c25f51b6599d32d8072a5b53e
+file prebuilt/furios-patches-fill.jar /var/lib/andromeda/overlay/vendor/etc/furios-patches-fill.jar 644 absent 03052d0a102743ecc6e5e8903e493e4ecd5dd63f51f2347d5763285b4d3b43bd
 file prebuilt/hwcomposer.andromeda.so /var/lib/andromeda/overlay/vendor/lib64/hw/hwcomposer.andromeda.so 644 absent 0433588509d76723de63f86c5ed341264be1e1c6ce6b3c2b0e0766d604c7c648
 '
 NEEDS='This patch is for Andromeda, the Android container of FuriOS, not for Waydroid.'
