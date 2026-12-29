@@ -1,0 +1,128 @@
+Wait for an Android app to turn its picture
+
+The picture of an Android app is fixed to the panel: its buffer transform cancels the rotation of the
+output. The app only hears of a rotation when it is already there, and if it is about to commit a
+frame for the old one, the output shows that upright on one side with black beside it, for one frame
+or more. Keep the last frame until the transform fits, for 250 ms at most. Applies after
+fullscreen-bars.patch.
+
+diff --git a/src/output.c b/src/output.c
+--- a/src/output.c
++++ b/src/output.c
+@@ -53,6 +53,8 @@
+ 
+ /* How long to wait for clients after a rotation. Only used up if one of them hangs. */
+ #define HOLD_TIMEOUT_MS 1000
++/* A fullscreen view of Android answers within a few frames */
++#define HOLD_TIMEOUT_VIEW_MS 250
+ 
+ /* What of the shell is shown above a fullscreen view */
+ typedef enum {
+@@ -558,11 +560,35 @@
+ }
+ 
+ 
++/* The picture of an Android app is fixed to the panel: its buffer transform cancels the rotation
++ * of the output, Android rotates the content on its own. Until that's done for a new rotation the
++ * old picture would be shown upright, on one side of the output with black beside it. The client
++ * can't avoid that, it only hears of the rotation when it's already there and might be about to
++ * commit a frame for the old one. */
++static gboolean
++view_is_turned (PhocOutput *self, PhocView *view)
++{
++  const char *app_id = phoc_view_get_app_id (view);
++
++  if (!app_id || !g_str_has_prefix (app_id, "android.") || !view->wlr_surface)
++    return TRUE;
++
++  return view->wlr_surface->current.transform ==
++         wlr_output_transform_invert (self->wlr_output->transform);
++}
++
++
+ static gboolean
+ view_is_awaited (PhocOutput *self, PhocView *view)
+ {
+-  return view->hold.waiting && phoc_view_is_mapped (view) && !view_is_resized (view) &&
+-         phoc_view_get_output (view) == self;
++  if (!view->hold.waiting || !phoc_view_is_mapped (view) || phoc_view_get_output (view) != self)
++    return FALSE;
++
++  /* Other fullscreen views might take their time for a new size */
++  if (view == self->fullscreen_view)
++    return !view_is_turned (self, view);
++
++  return !view_is_resized (view) || !view_is_turned (self, view);
+ }
+ 
+ 
+@@ -649,14 +675,25 @@
+   PhocLayerSurface *layer_surface;
+   gboolean hold = FALSE;
+   gboolean shell_revealed = phoc_output_has_shell_revealed (self);
++  gboolean only_view = phoc_output_has_fullscreen_view (self) && !shell_revealed;
+ 
+-  /* Animations need the frame clock. A fullscreen view hides everything we'd wait for
+-   * and might rotate its content on its own. */
+-  if (!self->wlr_output->enabled || priv->frame_callbacks ||
+-      (phoc_output_has_fullscreen_view (self) && !shell_revealed))
++  /* Animations need the frame clock */
++  if (!self->wlr_output->enabled || priv->frame_callbacks)
+     return;
+ 
++  if (phoc_output_has_fullscreen_view (self) &&
++      !phoc_output_has_layer (self, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY)) {
++    PhocView *view = self->fullscreen_view;
++
++    view->hold.waiting = !view->hold.late && !view_is_turned (self, view);
++    hold = view->hold.waiting;
++  }
++
+   wl_list_for_each (layer_surface, &self->layer_surfaces, link) {
++    /* A fullscreen view hides them */
++    if (only_view)
++      break;
++
+     struct wlr_surface *surface = layer_surface->layer_surface->surface;
+ 
+     if (!surface->mapped || layer_surface->hold.late ||
+@@ -672,14 +709,16 @@
+   }
+ 
+   /* Views aren't visible below e.g. the overview or the lock screen */
+-  if (!shell_revealed && !phoc_output_has_layer (self, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY)) {
++  if (!only_view && !shell_revealed &&
++      !phoc_output_has_layer (self, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY)) {
+     for (GList *l = phoc_desktop_get_views (self->desktop)->head; l; l = l->next) {
+       PhocView *view = PHOC_VIEW (l->data);
+ 
+       if (!phoc_desktop_view_is_visible (self->desktop, view) || phoc_view_get_output (view) != self)
+         continue;
+ 
+-      view->hold.waiting = !view->hold.late && !view_is_resized (view);
++      view->hold.waiting = !view->hold.late &&
++                           (!view_is_resized (view) || !view_is_turned (self, view));
+       hold |= view->hold.waiting;
+     }
+   }
+@@ -689,7 +728,8 @@
+     return;
+ 
+   priv->hold_frame_done = FALSE;
+-  priv->hold_id = g_timeout_add (HOLD_TIMEOUT_MS, on_hold_timeout, self);
++  priv->hold_id = g_timeout_add (only_view ? HOLD_TIMEOUT_VIEW_MS : HOLD_TIMEOUT_MS,
++                                 on_hold_timeout, self);
+ }
+ 
+ 
+@@ -702,6 +742,10 @@
+   if (!priv->hold_id)
+     return FALSE;
+ 
++  if (!priv->frame_callbacks && phoc_output_has_fullscreen_view (self) &&
++      view_is_awaited (self, self->fullscreen_view))
++    return TRUE;
++
+   if (!priv->frame_callbacks &&
+       (!phoc_output_has_fullscreen_view (self) || phoc_output_has_shell_revealed (self))) {
+     wl_list_for_each (layer_surface, &self->layer_surfaces, link) {

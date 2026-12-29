@@ -1,0 +1,284 @@
+Hide the bars over a fullscreen view once they aren't needed
+
+A touch at the bottom edge only revealed the shell above a fullscreen view, it took a second swipe to
+drag the home bar. The bars of the shell then stayed above the view until that was touched, and
+disappeared with a jump when the output was rotated. All apps of Android are fullscreen here.
+
+Reveal the home bar before looking for gestures, so that the first swipe drags it, like with any other
+view. Hide it when it's folded again. Keep the panel at the top hidden until the overview is unfolded.
+The top edge works as before.
+
+diff --git a/src/cursor.c b/src/cursor.c
+--- a/src/cursor.c
++++ b/src/cursor.c
+@@ -1510,6 +1510,30 @@
+ 
+ 
+ 
++/* The home bar isn't there while a view is fullscreen. Reveal it before looking for gestures so
++ * the first swipe from the bottom drags it already, like with any other view. */
++static void
++reveal_bottom_at (PhocDesktop *desktop, double lx, double ly)
++{
++  PhocOutput *output = phoc_desktop_layout_get_output (desktop, lx, ly);
++  PhocView *view = NULL;
++  struct wlr_box box;
++  double sx, sy;
++
++  if (!output || !output->fullscreen_view)
++    return;
++
++  wlr_output_layout_get_box (desktop->layout, output->wlr_output, &box);
++  if (ly < box.y + box.height - 1 - PHOC_SHELL_REVEAL_TOUCH_THRESHOLD)
++    return;
++
++  /* Something else like the lock screen can be above the view */
++  phoc_desktop_wlr_surface_at (desktop, lx, ly, &sx, &sy, &view);
++  if (view == output->fullscreen_view)
++    phoc_output_force_bottom_reveal (output, TRUE);
++}
++
++
+ void
+ phoc_cursor_handle_touch_down (PhocCursor                  *self,
+                                struct wlr_touch_down_event *event)
+@@ -1524,6 +1548,7 @@
+   touch_point = phoc_cursor_add_touch_point (self, event);
+   lx = touch_point->lx;
+   ly = touch_point->ly;
++  reveal_bottom_at (desktop, lx, ly);
+   handle_gestures_for_event_at (self, lx, ly, PHOC_EVENT_TOUCH_BEGIN, event, sizeof (*event));
+ 
+   if (seat->touch_id == -1 && priv->mode == PHOC_CURSOR_PASSTHROUGH) {
+diff --git a/src/layer-shell-effects.c b/src/layer-shell-effects.c
+--- a/src/layer-shell-effects.c
++++ b/src/layer-shell-effects.c
+@@ -1292,12 +1292,20 @@
+ apply_state (PhocDraggableLayerSurface *drag_surface, PhocDraggableSurfaceState state)
+ {
+   struct wlr_output *wlr_output;
++  PhocDraggableSurfaceState old = drag_surface->state;
+ 
+   drag_surface->state = state;
+ 
+   wlr_output = drag_surface->layer_surface->layer_surface->output;
+   if (wlr_output) {
+     PhocOutput *output = PHOC_OUTPUT (wlr_output->data);
++
++    /* Folded again, don't leave anything above a fullscreen view */
++    if (state == PHOC_DRAGGABLE_SURFACE_STATE_NONE &&
++        old == PHOC_DRAGGABLE_SURFACE_STATE_ANIMATING &&
++        !phoc_draggable_layer_surface_is_unfolded (drag_surface))
++      phoc_output_force_bottom_reveal (output, FALSE);
++
+     phoc_output_update_shell_reveal (output);
+   }
+ }
+diff --git a/src/output.c b/src/output.c
+--- a/src/output.c
++++ b/src/output.c
+@@ -54,6 +54,13 @@
+ /* How long to wait for clients after a rotation. Only used up if one of them hangs. */
+ #define HOLD_TIMEOUT_MS 1000
+ 
++/* What of the shell is shown above a fullscreen view */
++typedef enum {
++  PHOC_SHELL_REVEAL_NONE,
++  PHOC_SHELL_REVEAL_BOTTOM,    /* all but the panel at the top */
++  PHOC_SHELL_REVEAL_ALL,
++} PhocShellReveal;
++
+ typedef struct _PhocOutputPrivate {
+   PhocRenderer            *renderer;
+   PhocOutputShield        *shield;
+@@ -66,8 +73,9 @@
+   gulong                   render_cutouts_id;
+   struct wlr_texture      *cutouts_texture;
+ 
+-  gboolean shell_revealed;
++  PhocShellReveal shell_reveal;
+   gboolean force_shell_reveal;
++  gboolean force_bottom_only;
+ 
+   struct wl_listener     damage;
+   struct wl_listener     frame;
+@@ -2355,9 +2363,10 @@
+ }
+ 
+ 
+-static gboolean
+-should_reveal_shell (PhocOutput *self)
++static PhocShellReveal
++get_shell_reveal (PhocOutput *self)
+ {
++  PhocShellReveal reveal = PHOC_SHELL_REVEAL_NONE;
+   PhocServer *server = phoc_server_get_default();
+   PhocDesktop *desktop = phoc_server_get_desktop (server);
+   PhocInput *input = phoc_server_get_input (server);
+@@ -2371,7 +2380,7 @@
+     PhocSeat *seat = PHOC_SEAT (elem->data);
+     /* is our layer-surface focused on some seat? */
+     if (seat->focused_layer && seat->focused_layer->output == self->wlr_output) {
+-      return true;
++      return PHOC_SHELL_REVEAL_ALL;
+     }
+ 
+     /* is OSK displayed because of our fullscreen view? */
+@@ -2379,7 +2388,7 @@
+         phoc_input_method_relay_is_enabled (&seat->im_relay, self->fullscreen_view->wlr_surface)) {
+       PhocLayerSurface *osk = phoc_layer_shell_find_osk (self);
+       if (osk && phoc_layer_surface_get_mapped (osk))
+-        return true;
++        return PHOC_SHELL_REVEAL_ALL;
+     }
+   }
+ 
+@@ -2388,15 +2397,25 @@
+     PhocDraggableLayerSurface *draggable;
+ 
+     draggable = phoc_desktop_get_draggable_layer_surface (desktop, layer_surface);
+-    if (draggable &&
+-        (phoc_draggable_layer_surface_get_state (draggable) != PHOC_DRAGGABLE_SURFACE_STATE_NONE ||
+-         phoc_draggable_layer_surface_is_unfolded (draggable))) {
+-      return true;
++    if (!draggable)
++      continue;
++
++    if (phoc_draggable_layer_surface_is_unfolded (draggable))
++      return PHOC_SHELL_REVEAL_ALL;
++
++    if (phoc_draggable_layer_surface_get_state (draggable) != PHOC_DRAGGABLE_SURFACE_STATE_NONE) {
++      /* No need for the panel at the top until a surface dragged from the bottom is unfolded */
++      if (layer_surface->layer_surface->current.anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP)
++        return PHOC_SHELL_REVEAL_ALL;
++      reveal = PHOC_SHELL_REVEAL_BOTTOM;
+     }
+   }
+ 
+   /* is shell reveal forced by user gesture? */
+-  return priv->force_shell_reveal;
++  if (priv->force_shell_reveal)
++    return priv->force_bottom_only ? PHOC_SHELL_REVEAL_BOTTOM : PHOC_SHELL_REVEAL_ALL;
++
++  return reveal;
+ }
+ 
+ /**
+@@ -2409,7 +2428,7 @@
+ phoc_output_update_shell_reveal (PhocOutput *self)
+ {
+   PhocOutputPrivate *priv;
+-  gboolean old;
++  PhocShellReveal old;
+ 
+   if (self == NULL)
+     return;
+@@ -2417,10 +2436,10 @@
+   g_assert (PHOC_IS_OUTPUT (self));
+   priv = phoc_output_get_instance_private (self);
+ 
+-  old = priv->shell_revealed;
+-  priv->shell_revealed = should_reveal_shell (self);
++  old = priv->shell_reveal;
++  priv->shell_reveal = get_shell_reveal (self);
+ 
+-  if (priv->shell_revealed != old) {
++  if (priv->shell_reveal != old) {
+     phoc_output_damage_whole (self);
+   }
+ }
+@@ -2447,10 +2466,58 @@
+   }
+ 
+   priv->force_shell_reveal = force;
++  priv->force_bottom_only = FALSE;
+   phoc_output_update_shell_reveal (self);
+ }
+ 
+ /**
++ * phoc_output_force_bottom_reveal:
++ * @self: The #PhocOutput
++ * @force: %TRUE to reveal what's at the bottom; %FALSE to end that
++ *
++ * Like phoc_output_force_shell_reveal() but keeps the panel at the top hidden.
++ * Ending it leaves other reasons to reveal the shell alone.
++ */
++void
++phoc_output_force_bottom_reveal (PhocOutput *self, gboolean force)
++{
++  PhocOutputPrivate *priv;
++
++  g_assert (PHOC_IS_OUTPUT (self));
++  priv = phoc_output_get_instance_private (self);
++
++  if (priv->force_shell_reveal && !priv->force_bottom_only)
++    return;
++
++  priv->force_shell_reveal = force;
++  priv->force_bottom_only = force;
++  phoc_output_update_shell_reveal (self);
++}
++
++/**
++ * phoc_output_is_layer_surface_revealed:
++ * @self: The #PhocOutput
++ * @layer_surface: A layer surface in the top layer
++ *
++ * Returns: Whether the layer surface is shown when the shell is revealed above
++ *   a fullscreen view.
++ */
++gboolean
++phoc_output_is_layer_surface_revealed (PhocOutput *self, PhocLayerSurface *layer_surface)
++{
++  PhocOutputPrivate *priv;
++  guint32 anchor = layer_surface->layer_surface->current.anchor;
++
++  g_assert (PHOC_IS_OUTPUT (self));
++  priv = phoc_output_get_instance_private (self);
++
++  if (!phoc_output_has_fullscreen_view (self) || priv->shell_reveal != PHOC_SHELL_REVEAL_BOTTOM)
++    return TRUE;
++
++  return !(anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP) || (anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM);
++}
++
++/**
+  * phoc_output_has_shell_revealed:
+  * @self: The #PhocOutput
+  *
+@@ -2464,7 +2531,7 @@
+   PhocOutputPrivate *priv;
+   g_assert (PHOC_IS_OUTPUT (self));
+   priv = phoc_output_get_instance_private (self);
+-  return priv->shell_revealed;
++  return priv->shell_reveal != PHOC_SHELL_REVEAL_NONE;
+ }
+ 
+ 
+diff --git a/src/output.h b/src/output.h
+--- a/src/output.h
++++ b/src/output.h
+@@ -143,6 +143,9 @@
+ 
+ void        phoc_output_update_shell_reveal (PhocOutput *self);
+ void        phoc_output_force_shell_reveal (PhocOutput *self, gboolean force);
++void        phoc_output_force_bottom_reveal (PhocOutput *self, gboolean force);
++gboolean    phoc_output_is_layer_surface_revealed (PhocOutput       *self,
++                                                   PhocLayerSurface *layer_surface);
+ gboolean    phoc_output_is_builtin (PhocOutput *output);
+ gboolean    phoc_output_is_match (PhocOutput *self,
+                                   const char *make,
+diff --git a/src/render.c b/src/render.c
+--- a/src/render.c
++++ b/src/render.c
+@@ -482,6 +482,10 @@
+   for (GList *l = layer_surfaces->head; l; l = l->next) {
+     PhocLayerSurface *layer_surface = PHOC_LAYER_SURFACE (l->data);
+ 
++    if (layer == ZWLR_LAYER_SHELL_V1_LAYER_TOP &&
++        !phoc_output_is_layer_surface_revealed (ctx->output, layer_surface))
++      continue;
++
+     if (layer_surface->mapped && phoc_layer_surface_get_blur (layer_surface) > 0) {
+       /* An overlay surface drawn over another one frosts that, not the
+        * wallpaper. The lock screen is exactly that case -- it sits above its

@@ -1,6 +1,6 @@
 # phoc-rotation-fixes
 
-The screen turns calmly: no black areas, and no panels that sweep over it.
+The screen turns calmly: no black areas, no panels that sweep over it, and no bars left over Android apps.
 
 **Works on:** FuriPhone FLX1s with FuriOS only. Not tested on other phones with Phosh, such as the Librem 5 or the PinePhone.
 
@@ -10,6 +10,8 @@ The screen turns calmly: no black areas, and no panels that sweep over it.
 |---|---|---|
 | While the screen turns | Part of it is black, on the home screen up to 99 % | The last picture stays until everything is redrawn. Nothing is black |
 | Turning back upright | The top panel and the app switcher sweep over the screen | They stay hidden |
+| Turning while an Android app is just drawing, with android-rotation | The app stands on one side of the screen for a moment, black beside it | The last picture stays until the app has turned |
+| The home bar over an Android app, with android-rotation | The first swipe only shows the bars. They stay over the app and jump away with a flash when the phone turns | The first swipe opens the app switcher. When the bar is let go, everything is gone again |
 | Android apps in the app switcher in landscape, with android-rotation | Turned and squeezed | They look like the app |
 
 The black areas were measured on a PC, and the result was confirmed on the phone.
@@ -18,11 +20,13 @@ The black areas were measured on a PC, and the result was confirmed on the phone
 
 *Top: FuriOS as it comes. Bottom: with this patch, android-rotation and phosh-switcher-cards. Recorded on a PC, 10 times slower.*
 
-The patch replaces one program, `/usr/bin/phoc`. The new one, `prebuilt/phoc`, is built from the same source plus these three diffs:
+The patch replaces one program, `/usr/bin/phoc`. The new one, `prebuilt/phoc`, is built from the same source plus these five diffs:
 
 - [`patches/thumbnail.patch`](patches/thumbnail.patch): Android apps in the app switcher
 - [`patches/panel-flash.patch`](patches/panel-flash.patch): panels that sweep over the screen
 - [`patches/rotation-hold.patch`](patches/rotation-hold.patch): black areas, corrected in 1.2
+- [`patches/fullscreen-bars.patch`](patches/fullscreen-bars.patch): bars over full-screen apps, new in 1.3
+- [`patches/android-turn.patch`](patches/android-turn.patch): waits for Android apps, new in 1.3
 
 Lines with `-` are the original, lines with `+` are the patched version.
 
@@ -36,7 +40,7 @@ sh patch.sh install
 
 Keep the folder complete: the script needs the files next to it.
 
-Then restart the phone; the script offers it. Quicker is `sudo systemctl restart phosh.service`: it logs you out and closes all apps, the screen stays black for up to 15 seconds, and the first new session may end at once and start again by itself.
+Then restart the phone; the script offers it. Quicker is `sudo systemctl restart phosh.service`: it ends the session and closes all apps, the screen stays black for up to 15 seconds, and the first new session may end at once and start again by itself.
 
 ## Undo
 
@@ -65,17 +69,18 @@ If all is well: `sudo systemctl stop phoc-undo.timer`, otherwise the patch is un
 | Source | [FuriLabs/phoc@998aaee](https://github.com/FuriLabs/phoc/commit/998aaeeb5db3eb74f040beb1523202780e8eb150) (phoc 0.44 inside, although the package says 0.58) |
 | wlroots | [FuriLabs/wlroots@9cdb7a0](https://github.com/FuriLabs/wlroots/commit/9cdb7a0) (0.17.4) |
 
-**On the phone:** FLX1s, FuriOS 14 forky, revision 1.0 on 2026-12-24, 1.1 on 2026-12-25, 1.2 on 2026-12-28: home screen, Linux apps, Android, app switcher, quick settings, lock screen; with 1.2 also with the on-screen keyboard open.  
+**On the phone:** FLX1s, FuriOS 14 forky, revision 1.0 on 2026-12-24, 1.1 on 2026-12-25, 1.2 on 2026-12-28: home screen, Linux apps, Android, app switcher, quick settings, lock screen; with 1.2 also with the on-screen keyboard open. 1.3 on 2026-12-29: no flashes when the phone turns.  
 **On a PC:** `prebuilt/phoc` under emulation, drawing in software; the black shares with the same source built for the PC and phosh 0.59. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## Good to know
 
+- **New in 1.3:** over a full-screen app, one swipe from the bottom edge is enough, before it took two. This also applies to full-screen videos in Linux apps. While swiping, the top bar stays hidden until the app switcher is open. The top edge works as before: a touch shows the bars, a touch in the app hides them.
 - **Revision 1.1 had a fault:** with the on-screen keyboard open, the screen could stay in the old direction until the next touch. 1.2 corrects it. `sh patch.sh install` replaces 1.1, no undo needed.
-- The last picture stays for 1 second at most. That happens only if a program hangs, or if you turn back and forth quickly. The log then says "didn't adjust to the rotated output in time".
+- The last picture stays for 1 second at most. That happens only if a program hangs, or if the phone is turned back and forth quickly. The log then says "didn't adjust to the rotated output in time".
 - Linux apps in full-screen mode can still show black areas.
 - If a finger rests on the bottom bar while the phone turns, the panel still slides once.
 - An update of `phoc` replaces the program, and the old faults return. Run `status` after an update, then `install` again. `dpkg -V phoc` reports the file as changed.
-- If your version of the package is a different one, the script stops. `--force` installs anyway, after a backup. The program may then not start.
+- Another version of the package: the script stops. `--force` installs anyway, after a backup. The program may then not start.
 
 ## For maintainers
 
