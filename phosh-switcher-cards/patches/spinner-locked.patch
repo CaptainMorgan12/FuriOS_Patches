@@ -1,0 +1,29 @@
+overview: Don't let the spinner of a card turn while locked
+
+There are no thumbnails while the phone is locked. The spinner of a card without a picture kept
+turning behind the lock screen and used the processor. Applies after switcher-cards.patch.
+
+diff --git a/src/overview.c b/src/overview.c
+index 423dc82..f872582 100644
+--- a/src/overview.c
++++ b/src/overview.c
+@@ -184,6 +184,11 @@ create_new_activity (PhoshOverview *self,
+                     "swapped-signal::clicked", on_activity_clicked, self,
+                     NULL);
+ 
++  /* There are no thumbnails while locked, don't let the spinner turn unseen */
++  g_object_bind_property (shell, "locked",
++                          gtk_widget_get_template_child (GTK_WIDGET (activity), PHOSH_TYPE_ACTIVITY, "spinner"), "active",
++                          G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
++
+   if (!toplevel) {
+     gboolean light_mode = !phosh_splash_manager_get_prefer_dark (priv->splash_manager);
+     phosh_util_toggle_style_class (GTK_WIDGET (activity), "light", light_mode);
+@@ -544,7 +549,6 @@ get_last_app_id_pos (PhoshOverview *self, const char *app_id)
+ static void
+ toplevel_to_activity (PhoshOverview *self, PhoshToplevel *toplevel)
+ {
+-  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
+   PhoshActivity *activity;
+   const char *app_id, *title;
+   const char *parent_app_id = NULL;

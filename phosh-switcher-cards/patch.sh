@@ -8,16 +8,16 @@
 # ROOT=<folder> works on a mounted FuriOS file system instead of the running one.
 
 NAME=phosh-switcher-cards
-REVISION=1.0
+REVISION=1.1
 PACKAGE=phosh
 VERSION=0.58.0-1+furios0+git20261019163634.bf5f21f.forky.production
 PATCHES=''
 # kind, packaged file, file, mode, sha256 of the original, sha256 when patched
 ITEMS='
-file prebuilt/phosh /usr/libexec/phosh 755 a6122daa18319e469eb004b9621c03f9618b699417301463ae3b5ab28929bfbc 45d53dd9510b5e1b6e8b5f8fb75597b7e7acd88fb5c40eaeeb82a1dc8a61fdfa
+file prebuilt/phosh /usr/libexec/phosh 755 a6122daa18319e469eb004b9621c03f9618b699417301463ae3b5ab28929bfbc 671afa6437735c0e9059852bcf9314a52f776d453d6a7bdebb0a10faf228fdd3
 '
-# phosh-rotation-fixes, put in place by hand
-OLDER=5966b5b3f197d07c94862cf7d9112113d6c327fa8184e9998dc095124b59ee06
+# phosh-rotation-fixes and 1.0 of this patch, put in place by hand
+OLDER='5966b5b3f197d07c94862cf7d9112113d6c327fa8184e9998dc095124b59ee06 45d53dd9510b5e1b6e8b5f8fb75597b7e7acd88fb5c40eaeeb82a1dc8a61fdfa'
 NEEDS='' FOLDERS='' OLD_NAMES=''
 FORCE_WHY='The packaged phosh was built from another version than yours and may not start or lack newer fixes.'
 SERVICE=''

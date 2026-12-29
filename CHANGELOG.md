@@ -2,6 +2,7 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-29 | phosh-switcher-cards | 1.1 | fixed: the waiting circle of a card no longer turns behind the lock screen |
 | 2026-12-29 | patches.sh | 1.2 | `reboot` is shown only if a restart is needed |
 | 2026-12-29 | wifi-first-with-vpn | 1.0 | first release: Wi-Fi is used before mobile data while a VPN is on |
 | 2026-12-29 | patches.sh | 1.1 | the menu is a table that fits a phone in portrait; checks again before `a` and `u`, so a refused patch can be tried again |

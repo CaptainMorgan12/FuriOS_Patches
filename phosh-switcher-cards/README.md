@@ -23,10 +23,11 @@ Apps in the app switcher stay upright when you turn the phone. The screen no lon
 
 **Choose one:** this patch already contains the three fixes of [phosh-rotation-fixes](../phosh-rotation-fixes/). [phosh-home-bar-landscape](../phosh-home-bar-landscape/) contains this patch and a higher home bar for landscape. Install only one of the three.
 
-The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these four diffs:
+The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these five diffs:
 
 - [`patches/overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch): the same as in phosh-rotation-fixes
 - [`patches/switcher-cards.patch`](patches/switcher-cards.patch): two pictures per window; applies after `overview-refresh.patch`
+- [`patches/spinner-locked.patch`](patches/spinner-locked.patch): the waiting circle of a card stands still while the phone is locked; applies after `switcher-cards.patch`
 
 Lines with `-` are the original, lines with `+` are the patched version.
 
@@ -67,7 +68,6 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 - A direction in which an app was never used: as before, its card (the picture in the switcher) can lie on its side until you use the app that way.
 - The card can be older than what the app shows now. New pictures are taken only at certain moments, for example of the app in front when the switcher opens, or when a window changes its title.
 - An Android app that needs more than 3 seconds to draw after it comes to the front can leave a wrong card until it is used again.
-- **Known fault, to be fixed in the next revision:** if an app opens while the phone is locked, for example by itself after a start, the waiting circle on its card keeps turning behind the lock screen until you unlock. It is not visible, but uses power while the screen is lit.
 
 ## Environment
 
@@ -77,7 +77,7 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 | Original `/usr/libexec/phosh` | sha256 `a6122daa18319e46…` |
 | Source | [FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c) |
 
-**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-25 and 26: PIN, lock and unlock; three Android apps used upright and in landscape; Android and Linux apps through all four directions.  
+**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-25 and 26: PIN, lock and unlock; three Android apps used upright and in landscape; Android and Linux apps through all four directions. This was 1.0. The change of 1.1 has run there since 2026-12-28 as part of [phosh-home-bar-landscape](../phosh-home-bar-landscape/), not on its own.  
 **On a PC:** `prebuilt/phosh` under emulation, with stand-ins for Android, sensor and lock. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
 | Measured on the PC | phosh-rotation-fixes | this patch |
@@ -87,6 +87,8 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 | right card after a turn with the switcher open | about 370 ms | at once |
 | pictures taken per turn, 8 windows, switcher closed | 9 | 1 |
 | memory with 8 windows | 519 MiB | 526 MiB |
+
+**1.1 instead of 1.0:** with 1.0, if an app opened while the phone was locked, the waiting circle on its card kept turning unseen behind the lit lock screen: about 15 % CPU on the PC, now 0 to 1 %.
 
 ## Good to know
 

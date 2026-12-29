@@ -24,8 +24,7 @@
 
 The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these diffs, in this order:
 
-- [`overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch), [`switcher-cards.patch`](patches/switcher-cards.patch): the same as in phosh-switcher-cards
-- [`spinner-locked.patch`](patches/spinner-locked.patch): the waiting circle of a card no longer turns behind the lock screen
+- [`overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch), [`switcher-cards.patch`](patches/switcher-cards.patch), [`spinner-locked.patch`](patches/spinner-locked.patch): the same as in phosh-switcher-cards 1.1
 - [`home-bar-landscape.patch`](patches/home-bar-landscape.patch): the higher bar
 
 ## Install
@@ -53,7 +52,7 @@ If the screen stays black, the phone alone has no proven way back: a restart sta
 ## Limits
 
 - Linux apps have 8 px less height in landscape.
-- The limits of phosh-switcher-cards apply here too, except the waiting circle behind the lock screen.
+- The limits of phosh-switcher-cards apply here too.
 - An update of `phosh` replaces the program. After an update: `status`, then `install` again.
 
 ## Environment
