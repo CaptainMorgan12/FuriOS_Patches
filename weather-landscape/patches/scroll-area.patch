@@ -1,0 +1,32 @@
+weather-widget: Put the content into a scroll area
+
+The content needs about 460 points of height. A phone in landscape has less, so
+the lower part was cut off and could not be reached. Let it scroll vertically;
+in width nothing changes. Where the height is enough, nothing scrolls and the
+page looks as before. The lines in between keep their indentation, to keep this
+readable.
+
+diff --git a/data/weather-widget.ui b/data/weather-widget.ui
+index 20d7752..4ae72e1 100644
+--- a/data/weather-widget.ui
++++ b/data/weather-widget.ui
+@@ -3,6 +3,10 @@
+   <requires lib="gtk" version="4.0"/>
+   <template class="Gjs_WeatherWidget">
+     <child>
++      <object class="GtkScrolledWindow">
++        <property name="hscrollbar-policy">never</property>
++        <property name="propagate-natural-height">1</property>
++        <child>
+       <object class="GtkBox" id="outerBox">
+         <property name="orientation">vertical</property>
+         <property name="margin-start">0</property>
+@@ -208,6 +212,8 @@
+           </object>
+         </child>
+       </object>
++        </child>
++      </object>
+     </child>
+   </template>
+ </interface>

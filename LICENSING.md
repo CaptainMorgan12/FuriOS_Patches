@@ -1,6 +1,6 @@
 # Licences
 
-- `LICENSE` (MIT) covers what was written for this project: the `patch.sh` scripts, `patches.sh`, the two files of wifi-first-with-vpn and the texts. lean-wallpapers consists only of these; it contains no pictures. The recordings in `media/` were made for this project too, with apps drawn for it; they show the interface of phosh. The pictures of the keyboard (`media/keyboard*.png`) were drawn with Stevia, GPL-3.0-or-later; the app in them is a stand-in made for this project.
+- `LICENSE` (MIT) covers what was written for this project: the `patch.sh` scripts, `patches.sh`, the two files of wifi-first-with-vpn, `android-rotation/fill/Fill.java` with `prebuilt/furios-patches-fill.jar` and the texts. lean-wallpapers consists only of these; it contains no pictures. The recordings in `media/` were made for this project too, with apps drawn for it; they show the interface of phosh. The pictures of the keyboard (`media/keyboard*.png`) were drawn with Stevia, GPL-3.0-or-later; the app in them is a stand-in made for this project.
 - It does **not** cover the diffs in `patches/` and the programs in `prebuilt/`. They stay under the licence of the project they come from. Texts: [LICENSES](LICENSES/).
 
 | Folder | Comes from | Licence |
@@ -12,6 +12,7 @@
 | andromeda-composer-watchdog, android-autostart-wait-for-keyboard | [FuriLabs/andromeda](https://github.com/FuriLabs/andromeda) | GPL-3.0-or-later |
 | signal-strength-scale, wifi-dhcp-broadcast | [FuriLabs/adaptation-furiphone-radon](https://github.com/FuriLabs/adaptation-furiphone-radon) | BSD-3-Clause |
 | android-rotation | [waydroid/android_hardware_waydroid](https://github.com/waydroid/android_hardware_waydroid) | per file Apache-2.0 or MIT; the repository has no licence file |
+| weather-landscape | [GNOME/gnome-weather](https://gitlab.gnome.org/GNOME/gnome-weather) | GPL-2.0-or-later |
 
 ## Source of the prebuilt programs
 
@@ -23,6 +24,7 @@
 | `phosh-home-bar-landscape/prebuilt/phosh` | as above | the same commit plus `phosh-home-bar-landscape/patches/*.patch` |
 | `keyboard-lower-split/prebuilt/phosh-osk-stevia` | GPL-3.0-or-later | [World/Phosh/stevia, tag v0.57.0](https://gitlab.gnome.org/World/Phosh/stevia/-/tree/v0.57.0) with the `debian/` folder of Debian's package 0.57.0-2, plus `keyboard-lower-split/patches/height-and-split.patch` |
 | `android-rotation/prebuilt/hwcomposer.andromeda.so` | Apache-2.0, MIT and similar, notices in `android-rotation/prebuilt/NOTICE` | [waydroid/android_hardware_waydroid, commit 03a4e996306ebbf394ad43a2d07d5a3a7b608719](https://github.com/waydroid/android_hardware_waydroid/tree/03a4e996306ebbf394ad43a2d07d5a3a7b608719) plus `android-rotation/patches/0*.patch` |
+| `weather-landscape/prebuilt/org.gnome.Weather.data.gresource` | GPL-2.0-or-later | [GNOME/gnome-weather, tag 50.0](https://gitlab.gnome.org/GNOME/gnome-weather/-/tree/50.0) plus `weather-landscape/patches/scroll-area.patch` |
 
 phoc and phosh were built with the `debian/` folder of these commits. The GPL obliges whoever passes the programs on to keep that source available, also if FuriLabs should remove it.
 

@@ -32,6 +32,7 @@ ofono2mm-band-71 opt - phone Band 71
 wifi-dhcp-broadcast yes - phone WiFi connects fast
 wifi-first-with-vpn yes - no WiFi before mobile
 lean-wallpapers yes - no Small wallpapers
+weather-landscape yes - no Weather landscape
 '
 
 usage() { sed -n '3,9p' "$0" | sed 's/^# //'; exit 2; }
@@ -212,6 +213,7 @@ install() { # <patches>
         if [ "$(field "$n" 4)" = phone ]; then reboot=yes; fi
       fi
       if [ "$n" = android-rotation ]; then note "Next: hold the phone upright and switch Android on in Settings."; fi
+      if [ "$n" = weather-landscape ]; then note "If Weather is open: close it and open it again."; fi
     else
       echo "! $(title "$n")"
       note "NOT installed. $(reason "$W/$n.install")"
