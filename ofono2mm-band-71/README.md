@@ -1,6 +1,6 @@
 # ofono2mm-band-71
 
-Lets you switch on LTE band 71 (600 MHz), which is used in North America.
+LTE band 71 (600 MHz), which is used in North America, can be switched on.
 
 **Works on:** FuriOS on phones whose modem supports band 71, such as the FLX1s. Not tested on other systems that use FuriLabs' ofono2mm.
 
@@ -8,9 +8,9 @@ Lets you switch on LTE band 71 (600 MHz), which is used in North America.
 
 | | Without it | With it |
 |---|---|---|
-| Band 71 | Not listed and always off | Listed, and you can switch it on |
+| Band 71 | Not listed and always off | Listed, and can be switched on |
 
-**What the patch does:** it adds one line to `/usr/lib/ofono2mm/ofono2mm/types.py`. You switch the band on with `sh patch.sh enable`.
+**What the patch does:** it adds one line to `/usr/lib/ofono2mm/ofono2mm/types.py`. The band is switched on with `sh patch.sh enable`.
 
 Lines with `-` are the original, lines with `+` are the patched version.
 
@@ -28,6 +28,8 @@ Lines with `-` are the original, lines with `+` are the patched version.
 ```
 
 ## Install
+
+With the [menu](../README.md#install), option "Band 71" below "Mobile signal". It is never installed by `a`. Or:
 
 ```sh
 cd ofono2mm-band-71
@@ -49,7 +51,7 @@ sh patch.sh enable
 sh patch.sh undo
 ```
 
-This puts the saved original back. Restart the phone, as after the installation. A band 71 that is on stays on until you change any band in Settings.
+This puts the saved original back. Restart the phone, as after the installation. A band 71 that is on stays on until any band is changed in Settings.
 
 `sh patch.sh status` shows whether the patch is active.
 
@@ -66,12 +68,12 @@ This puts the saved original back. Restart the phone, as after the installation.
 
 ## Good to know
 
-- It only helps where your network uses this band. The test phone stayed on band 66.
+- It only helps where the network uses this band. The test phone stayed on band 66.
 - `enable` switches band 71 on and keeps all other bands. The choice survives a restart.
-- The phone's settings do not show band 71, because their own list ends at band 66. If you change any band there, band 71 is switched off again. Run `enable` once more then.
+- The phone's settings do not show band 71, because their own list ends at band 66. If any band is changed there, band 71 is switched off again. Run `enable` once more then.
 - Mobile data can hang after a change of the bands. Switch it off and on once.
 - An update of `ofono2mm` replaces the file. Run `status` after an update, then `install` again.
-- If your version of the file is a different one, the script tries the change anyway and installs it only if every line fits. It warns you then.
+- If the version of the file on the phone is a different one, the script tries the change anyway and installs it only if every line fits. A warning is shown then.
 - Works alone or together with [ofono2mm-signal-icon](../ofono2mm-signal-icon/), in any order.
 
 ## For maintainers

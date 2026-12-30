@@ -23,11 +23,11 @@ Apps in the app switcher stay upright when the phone is turned, and their pictur
 
 *Top: only android-rotation is installed. Bottom: with this patch and phoc-rotation-fixes as well, which removes the black areas and the panel. Recorded on a PC, 10 times slower.*
 
-**Choose one:** this patch already contains the three fixes of [phosh-rotation-fixes](../phosh-rotation-fixes/). [phosh-home-bar-landscape](../phosh-home-bar-landscape/) contains this patch and a higher home bar for landscape. Install only one of the three.
+**With a higher home bar:** [phosh-home-bar-landscape](../phosh-home-bar-landscape/) contains this patch and a higher home bar for landscape, for phones that need it. Only one of the two can be installed; in the menu it is an option of this patch.
 
 The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these nine diffs, in this order:
 
-- [`patches/overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch): the same as in phosh-rotation-fixes
+- [`patches/overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch): apps in the app switcher, the rotation lock, quick turns
 - [`patches/switcher-cards.patch`](patches/switcher-cards.patch): two pictures per window; applies after `overview-refresh.patch`
 - [`patches/spinner-locked.patch`](patches/spinner-locked.patch): the waiting circle of a card stands still while the phone is locked; applies after `switcher-cards.patch`
 - [`patches/card-width.patch`](patches/card-width.patch): pictures fill the width of a card, new in 1.4; applies after `spinner-locked.patch`
@@ -39,6 +39,8 @@ Lines with `-` are the original, lines with `+` are the patched version.
 
 ## Install
 
+With the [menu](../README.md#install), entry "App switcher", or only this one:
+
 ```sh
 cd phosh-switcher-cards
 sh patch.sh check      # does it fit? changes nothing
@@ -47,7 +49,7 @@ sh patch.sh install
 
 Keep the folder complete: the script needs the files next to it.
 
-**Instead of phosh-rotation-fixes, not in addition.** Either one installs over the other, no undo needed. To go back to phosh-rotation-fixes use its revision 1.1 or newer; the script of 1.0 does not know this patch and stops.
+**If [phosh-rotation-fixes](../phosh-rotation-fixes/) is installed:** this patch contains its three fixes and replaces it, no undo needed.
 
 Then restart the phone; the script offers it. Quicker is `sudo systemctl restart phosh.service`: it ends the session and closes all apps, the screen stays black for up to 15 seconds, and the first new session may end at once and start again by itself.
 
@@ -87,7 +89,7 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 **On the phone:** FLX1s, FuriOS 14 forky, 2026-12-25 and 26: PIN, lock and unlock; three Android apps used upright and in landscape; Android and Linux apps through all four directions. This was 1.0. The later changes have run there only as part of [phosh-home-bar-landscape](../phosh-home-bar-landscape/), not on their own. Confirmed that way on 2026-12-29: cards fill their width in landscape, cards of Linux apps correct themselves after the keyboard was open, no button to leave full screen on the cards of Android apps.  
 **On a PC:** `prebuilt/phosh` under emulation, with stand-ins for Android, sensor and lock, up to 1.1. The changes of 1.4 were tested with the program of phosh-home-bar-landscape 1.3, which contains the same code; the one in this folder has passed the test of the on-screen keyboard in portrait. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
-| Measured on the PC, with 1.0 | phosh-rotation-fixes | this patch |
+| Measured on the PC, with 1.0 | only the first three diffs | this patch |
 |---|---|---|
 | wrong cards, directions the app was used in | 49 of 191 | 0 of 191 |
 | wrong cards, directions never used | 15 of 25 | 15 of 25 |
@@ -117,4 +119,4 @@ Memory, five windows, 100 turns and 20 openings of the app switcher, built for t
 
 ## For maintainers
 
-[FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c). Cause: `src/overview.c` `on_activity_resized()` takes a picture of every window at every turn, those in the background still have their old content in the new direction; `src/activity.c` `phosh_activity_set_thumbnail()` keeps only one. For 0.59.0 `switcher-cards.patch` needs a small change in `phosh_activity_set_thumbnail()`; the other three of 1.0 apply as they are. The diffs added since then were not tried there.
+[FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c). Cause: `src/overview.c` `on_activity_resized()` takes a picture of every window at every turn, those in the background still have their old content in the new direction; `src/activity.c` `phosh_activity_set_thumbnail()` keeps only one. The three older faults: `src/rotation-manager.c` `on_lockscreen_manager_locked()`: `prelock_transform` is not reset, so an old value survives an unlock with automatic rotation; `on_monitor_configured()`: the sensor is not looked at again, so a new direction is dropped while a turn is still on its way; `src/overview.c` `on_toplevel_changed()`: ignored while the overview is open, although the first picture was taken before the app had redrawn. Upstream phosh has the same code in all three places. These three diffs also apply to 0.59.0 and to upstream main (8aea911, 2026-12-24) as they are; results with 0.59.0 on a PC are in [phosh-rotation-fixes](../phosh-rotation-fixes/). For 0.59.0 `switcher-cards.patch` needs a small change in `phosh_activity_set_thumbnail()`; the other three of 1.0 apply as they are. The diffs added since then were not tried there.

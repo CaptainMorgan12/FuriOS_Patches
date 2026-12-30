@@ -8,8 +8,8 @@ FuriOS no longer stops Android's display program after every start.
 
 | | Without it | With it |
 |---|---|---|
-| After every start of Android | The display program is stopped, although it works | It is stopped only if it really does not answer |
-| What you notice | Android sometimes has no internet, or parts of it restart | Android starts undisturbed |
+| After every start of Android | The display program is stopped, although it works | It is stopped only if it does not answer |
+| What can be noticed | Android sometimes has no internet, or parts of it restart | Android starts undisturbed |
 
 **What the patch does:** it repairs the check in `/usr/lib/andromeda/tools/actions/statechange_server.py`. FuriOS now also asks up to 5 times within 17 seconds before it stops anything.
 
@@ -18,6 +18,8 @@ FuriOS no longer stops Android's display program after every start.
 Lines with `-` are the original, lines with `+` are the patched version.
 
 ## Install
+
+With the [menu](../README.md#install), entry "Android rotation" (together with [android-rotation](../android-rotation/)), or only this one:
 
 ```sh
 cd andromeda-composer-watchdog
@@ -54,7 +56,7 @@ This puts the saved original back. Then restart the phone, as after the installa
 
 - Android's display program can still crash by itself at a start ("threadpool cannot be shrunk"). [android-rotation](../android-rotation/) contains a fix for that.
 - An update of `andromeda` replaces the file, and the old fault returns. Run `status` after an update, then `install` again.
-- If your version of the file is a different one, the script tries the change anyway and installs it only if every line fits. It warns you then.
+- If the version of the file on the phone is a different one, the script tries the change anyway and installs it only if every line fits. A warning is shown then.
 - One safeguard in the new code (it leaves a newer container alone) works only together with [pull request 15](https://github.com/FuriLabs/andromeda/pull/15) of FuriLabs/andromeda, which the test phone had. Without it, that safeguard does nothing. The rest works.
 
 ## For maintainers

@@ -28,6 +28,8 @@ Lines with `-` are the original, lines with `+` are the patched version.
 
 ## Install
 
+With the [menu](../README.md#install), entry "Android rotation" (together with [andromeda-composer-watchdog](../andromeda-composer-watchdog/)), or only this one:
+
 ```sh
 cd android-rotation
 sh patch.sh check      # looks whether it fits, changes nothing
@@ -69,7 +71,7 @@ sudo andromeda shell -- wm user-rotation free
 
 ## Notes
 
-- Install andromeda-composer-watchdog too, otherwise FuriOS kills this composer at every start as well. For right app switcher pictures in landscape: phoc-rotation-fixes.
+- andromeda-composer-watchdog is needed too, otherwise FuriOS kills this composer at every start as well. The menu installs both. For right app switcher pictures in landscape: phoc-rotation-fixes.
 - Android covers the whole screen. A touch at the top edge shows the phone's bars, a swipe from the bottom edge opens the app switcher (with phoc-rotation-fixes 1.3; before, the bottom edge shows the bars first).
 - Text is about 15 % larger than before. Change it in Android's settings: `andromeda app launch com.android.settings`, "Display size and text".
 - The phone's rotation decides, apps cannot turn the screen by themselves. Android's own switch for auto-rotate has no effect; it is on since 1.2, because apps look at it. Before, the patch switched it off with every turn, and apps believed that the rotation was locked.

@@ -1,6 +1,6 @@
 # signal-strength-scale
 
-The signal bars show how good your LTE reception really is.
+The signal bars show how good the LTE reception is.
 
 **Works on:** FuriPhone FLX1s only, because the values are made for its modem.
 
@@ -29,6 +29,8 @@ Lines with `-` are the original, lines with `+` are the patched version.
 ```
 
 ## Install
+
+With the [menu](../README.md#install), entry "Mobile signal" (together with [ofono2mm-signal-icon](../ofono2mm-signal-icon/)), or only this one:
 
 ```sh
 cd signal-strength-scale
@@ -66,8 +68,8 @@ This puts the saved original back. Then restart the phone, as after the installa
 
 - Only the display changes. Reception stays the same.
 - 2G and 3G use the same scale. Their bars now show too much.
-- A FuriOS update keeps your version of the file, or asks you if FuriLabs has changed it.
-- If your version of the file is a different one, the script tries the change anyway and installs it only if every line fits. It warns you then.
+- A FuriOS update keeps the patched version of the file, or asks if FuriLabs has changed it.
+- If the version of the file on the phone is a different one, the script tries the change anyway and installs it only if every line fits. A warning is shown then.
 
 ## For maintainers
 

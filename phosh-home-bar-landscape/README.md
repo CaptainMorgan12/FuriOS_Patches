@@ -22,7 +22,7 @@
 
 *Drawn on a PC, with the measures from the phone.*
 
-**Choose one:** this patch contains [phosh-switcher-cards](../phosh-switcher-cards/), which contains [phosh-rotation-fixes](../phosh-rotation-fixes/). Only one of the three can be installed. Each one installs over the others, no undo needed.
+**Contains [phosh-switcher-cards](../phosh-switcher-cards/)** and takes its place: only one of the two can be installed. Each one installs over the other, no undo needed.
 
 The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these ten diffs, in this order:
 
@@ -30,6 +30,8 @@ The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/pho
 - [`home-bar-landscape.patch`](patches/home-bar-landscape.patch): the higher bar, always the last one
 
 ## Install
+
+With the [menu](../README.md#install), option "Higher home bar" below "App switcher". It is never installed by `a`. Or:
 
 ```sh
 cd phosh-home-bar-landscape
@@ -47,7 +49,7 @@ Keep the folder complete: the script needs the files next to it. Then restart th
 sh patch.sh undo
 ```
 
-Puts FuriLabs' original back, then the same restart. `sh patch.sh status` shows whether the patch is active.
+Puts FuriLabs' original back, then the same restart. The app switcher patch goes too. To remove only the higher bar, enter `r 2b` in the menu, or install phosh-switcher-cards over it. `sh patch.sh status` shows whether the patch is active.
 
 If the screen stays black, the phone alone has no proven way back: a restart starts the same file again. The section "Undo" of [phosh-switcher-cards](../phosh-switcher-cards/README.md#undo) describes a safety net.
 

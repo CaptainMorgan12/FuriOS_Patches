@@ -19,6 +19,8 @@ Lines with `-` are the original, lines with `+` are the patched version.
 
 ## Install
 
+With the [menu](../README.md#install), entry "Mobile signal" (together with [signal-strength-scale](../signal-strength-scale/)), or only this one:
+
 ```sh
 cd ofono2mm-signal-icon
 sh patch.sh check      # does it fit? changes nothing
@@ -58,7 +60,7 @@ This puts the saved original back. Then restart the phone, as after the installa
 - Tested with one restart of the phone: icons and mobile data were right at once. Not tested: calls, SMS, a SIM with PIN, airplane mode during the start, 5G.
 - If mobile data does not connect after the restart, undo the patch and restart.
 - An update of `ofono2mm` replaces the files, and the old fault returns. Run `status` after an update, then `install` again.
-- If your version of the files is a different one, the script tries the change anyway and installs it only if every line fits. It warns you then.
+- If the version of the files on the phone is a different one, the script tries the change anyway and installs it only if every line fits. A warning is shown then.
 - Works alone or together with [ofono2mm-band-71](../ofono2mm-band-71/), in any order.
 
 ## For maintainers

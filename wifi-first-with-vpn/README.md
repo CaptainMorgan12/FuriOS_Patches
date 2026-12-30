@@ -36,7 +36,7 @@ The complete change: [`wifi-first-with-vpn.patch`](patches/wifi-first-with-vpn.p
 
 ## Install
 
-With the [menu](../README.md#install), or:
+With the [menu](../README.md#install), entry "Wi-Fi" (together with [wifi-dhcp-broadcast](../wifi-dhcp-broadcast/)), or only this one:
 
 ```sh
 cd wifi-first-with-vpn

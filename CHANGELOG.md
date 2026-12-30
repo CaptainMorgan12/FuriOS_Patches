@@ -2,6 +2,9 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-30 | patches.sh | 2.0 | nine entries instead of 15: patches that belong together are installed and removed as one, two are options below their entry. What is installed stays as it is, and the names of the folders still work. The menu shows `1 of 2` if one of two folders is missing. Fixed: `u` is shown whenever something can be updated; before, it was missing if there were only updates |
+| 2026-12-30 | phosh-rotation-fixes | | no longer in the menu: phosh-switcher-cards contains it and replaces it with the next `a` or `u` |
+| 2026-12-30 | ofono2mm-band-71 | | the menu says how the band is switched on after the installation |
 | 2026-12-29 | weather-landscape | 1.0 | first release: GNOME Weather can be scrolled in landscape |
 | 2026-12-29 | android-rotation | 1.2 | no longer locks the rotation of Android: apps see auto-rotate as on |
 | 2026-12-29 | android-rotation | 1.1 | apps that only allow portrait fill the screen in landscape instead of a narrow strip |

@@ -26,6 +26,8 @@ Lines with `-` are the original, lines with `+` are the patched version.
 
 ## Install
 
+With the [menu](../README.md#install), entry "Wi-Fi" (together with [wifi-first-with-vpn](../wifi-first-with-vpn/)), or only this one:
+
 ```sh
 cd wifi-dhcp-broadcast
 sh patch.sh check      # looks whether it fits, changes nothing

@@ -19,7 +19,7 @@ The recording was made on a PC that emulates FuriOS, with the same programs as o
 
 *The on-screen keyboard in landscape. Left: FuriOS as it comes. Right: with [keyboard-lower-split](keyboard-lower-split/). All layouts, also in portrait: [pictures](keyboard-lower-split/README.md#all-layouts). Drawn on a PC with the same keyboard program.*
 
-Each fix has its own folder. A menu shows, installs and removes them: [Install](#install).
+Nine patches and two options, shown, installed and removed by a menu: [Install](#install).
 
 **Unofficial, without any warranty.** FuriLabs has neither made nor checked these patches. They were tested on one FLX1s with the versions listed below. On other versions they may work too, but there is no guarantee.
 
@@ -27,51 +27,32 @@ Each fix has its own folder. A menu shows, installs and removes them: [Install](
 
 ## Problems and the patch for each
 
-**Turning the screen**
+The numbers are the same as in the menu. A patch with two folders is installed and removed as one.
 
-| Patch | Without it | With it | Restart |
-|---|---|---|---|
-| [android-rotation](android-rotation/) 1.2 | Android apps are cut off or fill only part of the screen when the phone is turned | They fill the screen in every direction and look sharp, also apps that only allow portrait | Android |
-| [phoc-rotation-fixes](phoc-rotation-fixes/) 1.3 | Panels flash and parts of the screen turn black while it rotates. Android apps flash on one side of the screen, and the phone's bars stay over them | The last picture stays until everything is redrawn. The bars are gone when the home bar is let go | Phone or shell |
-| [phosh-switcher-cards](phosh-switcher-cards/) 1.4 | The screen gets stuck in the wrong direction and the rotation lock is lost. With android-rotation, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once and fill their card. The on-screen keyboard no longer opens behind Android apps | Phone or shell |
-| [phosh-rotation-fixes](phosh-rotation-fixes/) 1.1 | As above | A smaller version: apps in the switcher correct themselves a little later | Phone or shell |
-| [phosh-home-bar-landscape](phosh-home-bar-landscape/) 1.3, **optional** | On some phones, holding the home bar in landscape does not open the keyboard | The bar is a little higher in landscape and easier to hold, the app switcher shows more. Contains phosh-switcher-cards | Phone or shell |
-| [weather-landscape](weather-landscape/) 1.0 | In landscape, the lower part of GNOME Weather is cut off and cannot be reached | The page scrolls up and down | None |
+| No. | Patch | Without it | With it | Restart |
+|---|---|---|---|---|
+| 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.3) | Panels flash and parts of the screen turn black while it rotates. Android apps flash on one side of the screen, and the phone's bars stay over them | The last picture stays until everything is redrawn. The bars are gone when the home bar is let go | Phone or shell |
+| 2 | **App switcher** ([phosh-switcher-cards](phosh-switcher-cards/) 1.4) | The screen gets stuck in the wrong direction and the rotation lock is lost. With number 3, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once and fill their card. The on-screen keyboard no longer opens behind Android apps | Phone or shell |
+| 3 | **Android rotation** ([android-rotation](android-rotation/) 1.2 and [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0) | Android apps are cut off or fill only part of the screen when the phone is turned. Android sometimes has no internet or restarts in part, because FuriOS stops its display program after every start | Android apps fill the screen in every direction and look sharp, also apps that only allow portrait. The display program keeps running | Phone. Android has to be off during the installation |
+| 4 | **Android autostart** ([android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0) | The phone's interface can crash while the password is typed after a restart | Android waits until the typing is finished | None |
+| 5 | **Split keyboard** ([keyboard-lower-split](keyboard-lower-split/) 1.0) | In landscape, the keyboard covers more than half of the screen and hides the text field | It is lower, and split in two halves in landscape. The text field stays visible | None |
+| 6 | **Mobile signal** ([ofono2mm-signal-icon](ofono2mm-signal-icon/) 1.0 and [signal-strength-scale](signal-strength-scale/) 1.0) | The signal and "4G" icons are sometimes missing after a restart. One bar although LTE works well | The icons always appear, and the bars match the real signal | Phone |
+| 7 | **Wi-Fi** ([wifi-dhcp-broadcast](wifi-dhcp-broadcast/) 1.0 and [wifi-first-with-vpn](wifi-first-with-vpn/) 1.0) | Wi-Fi accepts the password but only connects after many tries. With a VPN on, mobile data is used although Wi-Fi is connected | It connects at the first try and is used before mobile data | Phone |
+| 8 | **Small wallpapers** ([lean-wallpapers](lean-wallpapers/) 1.0) | GNOME's wallpapers have 4096 x 4096 pixels and take up to 256 MB of memory | The same pictures in the size of the screen, about 10 MB | None |
+| 9 | **Weather landscape** ([weather-landscape](weather-landscape/) 1.0) | In landscape, the lower part of GNOME Weather is cut off and cannot be reached | The page scrolls up and down | None |
 
-**Keyboard**
+**Options, only for some phones:**
 
-| Patch | Without it | With it | Restart |
-|---|---|---|---|
-| [keyboard-lower-split](keyboard-lower-split/) 1.0 | In landscape, the keyboard covers more than half of the screen and hides the text field | It is lower, and split in two halves in landscape. The text field stays visible | None |
+| No. | Option | Without it | With it | Restart |
+|---|---|---|---|---|
+| 2b | **Higher home bar** ([phosh-home-bar-landscape](phosh-home-bar-landscape/) 1.3) | On some phones, holding the home bar in landscape does not open the keyboard | The bar is a little higher in landscape and easier to hold, the app switcher shows more. Contains number 2 | Phone or shell |
+| 6b | **Band 71** ([ofono2mm-band-71](ofono2mm-band-71/) 1.0) | LTE band 71 (North America) is never used | It can be switched on | Phone, then `enable` |
 
-**Android**
-
-| Patch | Without it | With it | Restart |
-|---|---|---|---|
-| [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0 | Android sometimes has no internet or restarts in part, because FuriOS stops its display program after every start | Android's display program keeps running | Phone |
-| [android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0 | The phone's interface can crash while the password is typed after a restart | Android waits until the typing is finished | None |
-
-**Signal and Wi-Fi**
-
-| Patch | Without it | With it | Restart |
-|---|---|---|---|
-| [ofono2mm-signal-icon](ofono2mm-signal-icon/) 1.0 | The signal and "4G" icons are sometimes missing after a restart | They always appear | Phone |
-| [signal-strength-scale](signal-strength-scale/) 1.0 | One bar although LTE works well | Bars that match the real signal | Phone |
-| [ofono2mm-band-71](ofono2mm-band-71/) 1.0 | LTE band 71 (North America) is never used | It can be switched on | Phone, then `enable` |
-| [wifi-first-with-vpn](wifi-first-with-vpn/) 1.0 | With a VPN on, mobile data is used although Wi-Fi is connected | Wi-Fi is used first | No |
-| [wifi-dhcp-broadcast](wifi-dhcp-broadcast/) 1.0 | Wi-Fi accepts the password but only connects after many tries | It connects at the first try | Phone |
-
-**Memory**
-
-| Patch | Without it | With it | Restart |
-|---|---|---|---|
-| [lean-wallpapers](lean-wallpapers/) 1.0 | GNOME's wallpapers have 4096 x 4096 pixels and take up to 256 MB of memory | The same pictures in the size of the screen, about 10 MB | None |
-
-All of them are made for the FLX1s, except lean-wallpapers: it works on any Debian-based phone with GNOME or Phosh. The two Android patches and android-rotation need Andromeda, the Android of FuriOS; they do not work with plain Waydroid.
+All of them are made for the FLX1s, except lean-wallpapers: it works on any Debian-based phone with GNOME or Phosh. Numbers 3 and 4 need Andromeda, the Android of FuriOS; they do not work with plain Waydroid.
 
 ## Install
 
-Open the terminal on the phone:
+**For most people:** switch Android off, run these three lines in the terminal of the phone, enter `a` in the menu, and restart the phone at the end. Then switch Android on again.
 
 ```sh
 wget -O main.zip https://github.com/CaptainMorgan12/FuriOS_Patches/archive/refs/heads/main.zip
@@ -79,37 +60,45 @@ unzip -qo main.zip
 sh FuriOS_Patches-main/patches.sh
 ```
 
-**Unpacking installs nothing.** The last line starts a menu. It shows every patch with its state:
+**Unpacking installs nothing.** The last line starts the menu.
+
+**Android off:** Settings > Android, switch off "Auto start", then Android. If Android is still on, only one half of number 3 is installed, and the menu says what is waiting. Then switch Android off and enter `3`. When Android is switched on again, the phone has to be held upright.
+
+The menu shows every patch with its state:
 
 | State | Meaning |
 |---|---|
-| `ok v1.0` | Installed and up to date |
+| `ok` | Installed and up to date |
+| `reboot` | Installed, active after a restart |
 | `update` | Older version, damaged, put in place by hand, or replaced by a FuriOS update |
 | `new` | Not installed |
+| `1 of 2` | One of its two folders is installed. The missing one is named below the table |
 | `option` | Optional, only for some phones: see its README |
-| `in 3` | Not needed, number 3 contains it |
-| `reboot` | Installed, active after a restart |
 | `!` | Not possible now. The reason is below the table |
 
 | Input | What happens |
 |---|---|
-| `a` | Installs and updates all that is needed. What is up to date stays as it is |
+| `a` | Installs what is missing, except the options, and updates the rest. What is up to date stays as it is |
 | `u` | Updates only what is already installed |
-| `2` or `2 5` | Installs or updates only these |
-| `r 5` | Removes number 5, the original files come back |
+| `3` or `3 5` | Installs or updates only these, with all their folders |
+| `2b` or `6b` | Installs this option |
+| `r 3` | Removes number 3, the original files come back. An option of that number goes too |
+| `r 2b` | Removes only the option |
 | `c` | Checks again |
 | `q` | Quits. If needed, it asks once whether to restart |
 
-Optional patches are installed only by number. Of the three for the app switcher (2, 3 and 4) only one can be installed; choosing another one replaces it. For android-rotation, "Auto start" and Android have to be off; if it was refused, switch them off and choose `a` again.
+`u` is shown if something can be updated, `a` if something is missing. If neither is shown, the menu says that all is up to date.
 
-To update later, run the same three lines again and choose `u`.
+The higher home bar (2b) contains number 2 and takes its place. While it is installed, `a`, `u` and `2` keep it up to date; `r 2b` goes back to the normal bar.
 
-**Without the menu:**
+To update later, run the same three lines again and enter `u`. `a` also adds patches that are new.
+
+**Without the menu:** the commands take the names of the folders.
 
 ```sh
 sh FuriOS_Patches-main/patches.sh status                         # shows the state, changes nothing
 sh FuriOS_Patches-main/patches.sh install --all                  # like "a"
-sh FuriOS_Patches-main/patches.sh install wifi-dhcp-broadcast    # only this one
+sh FuriOS_Patches-main/patches.sh install wifi-dhcp-broadcast    # only this folder
 sh FuriOS_Patches-main/patches.sh undo wifi-dhcp-broadcast
 ```
 
@@ -127,9 +116,10 @@ For experts: if the version on the phone differs, text files are still patched a
 
 ## Good to know
 
-- **Install android-rotation together with andromeda-composer-watchdog.** Otherwise FuriOS stops this display program as well. It looks best with phoc-rotation-fixes and phosh-switcher-cards.
-- **Choose one: phosh-switcher-cards, phosh-home-bar-landscape or phosh-rotation-fixes.** They replace the same file. One can be installed over the other at any time.
-- **The cards in the app switcher show which app is open, not what is in it right now.** With phosh-switcher-cards, their pictures are from an earlier moment. A tap on a card opens the app with its current content.
+- **Android rotation needs both of its folders.** Without andromeda-composer-watchdog, FuriOS stops this display program as well. The menu installs both. It looks best together with numbers 1 and 2.
+- **App switcher and higher home bar replace the same file.** One of the two is installed at a time, and one can be installed over the other.
+- **phosh-rotation-fixes is no longer in the list.** Number 2 contains it. Where it is installed, the menu shows `update` and replaces it; [its folder](phosh-rotation-fixes/) stays.
+- **The cards in the app switcher show which app is open, not what is in it right now.** With number 2, their pictures are from an earlier moment. A tap on a card opens the app with its current content.
 - **Android is upside down in landscape after a FuriOS update?** Then the new version turns the picture itself. Set `persist.andromeda.invert_buffer_transform` to false; the README of android-rotation explains how.
 - **keyboard-lower-split needs phoc-rotation-fixes 1.2 or newer**, if that patch is installed. With 1.1 the screen can stay in landscape while the keyboard is open.
 - All other patches are independent of each other.
@@ -138,7 +128,7 @@ For experts: if the version on the phone differs, text files are still patched a
 
 `r` in the menu, or `sh patch.sh undo` in the folder of a patch, puts the original files back.
 
-A FuriOS update can replace a patched file with its own. Nothing breaks, but the old fault returns. After an update, start the menu and choose `u`.
+A FuriOS update can replace a patched file with its own. Nothing breaks, but the old fault returns. After an update, start the menu and enter `u`.
 
 Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-broadcast, wifi-first-with-vpn and lean-wallpapers survive updates. For signal-strength-scale, the update keeps the patched version or asks. With android-rotation, switch Android off before a FuriOS update.
 
@@ -158,7 +148,7 @@ Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-bro
 | GNOME Weather | 50.0-3 | Yes | The layout, with stand-ins for the forecast |
 | Android's settings for rotation | Android 13 | Yes with 1.1 of android-rotation: apps that only allow portrait fill the width. Android apps turn in both directions with 1.2 | On a tablet with Waydroid: apps see auto-rotate as on |
 | The scripts (`patch.sh`) | all | **`install` of all except phosh-switcher-cards, phosh-rotation-fixes and weather-landscape.** `undo` of none | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
-| The menu (`patches.sh`) | 1.2 | Yes: the table and `a`; `r` not | Yes, in an emulated FuriOS: everything missing, an older version, files put in place by hand, a damaged file |
+| The menu (`patches.sh`) | 2.0 | No. 1.2: the table and `a` | Yes, in an emulated FuriOS: nothing installed, everything installed by the version before, one of two folders installed, Android on, an older version, a damaged file, removal of every number. Not there: the state `reboot` and the question about the restart |
 
 On that phone most files were already in place by hand, so the scripts mainly took them over.
 
