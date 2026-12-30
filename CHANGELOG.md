@@ -2,6 +2,7 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-30 | README | | animation and pictures of the app switcher recorded again with phoc-rotation-fixes 1.3 and phosh-switcher-cards 1.4; the side "before" is unchanged |
 | 2026-12-30 | patches.sh | 2.0 | nine entries instead of 15: patches that belong together are installed and removed as one, two are options below their entry. What is installed stays as it is, and the names of the folders still work. The menu shows `1 of 2` if one of two folders is missing. Fixed: `u` is shown whenever something can be updated; before, it was missing if there were only updates |
 | 2026-12-30 | phosh-rotation-fixes | | no longer in the menu: phosh-switcher-cards contains it and replaces it with the next `a` or `u` |
 | 2026-12-30 | ofono2mm-band-71 | | the menu says how the band is switched on after the installation |

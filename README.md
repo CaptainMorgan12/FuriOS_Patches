@@ -148,7 +148,7 @@ Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-bro
 | GNOME Weather | 50.0-3 | Yes | The layout, with stand-ins for the forecast |
 | Android's settings for rotation | Android 13 | Yes with 1.1 of android-rotation: apps that only allow portrait fill the width. Android apps turn in both directions with 1.2 | On a tablet with Waydroid: apps see auto-rotate as on |
 | The scripts (`patch.sh`) | all | **`install` of all except phosh-switcher-cards, phosh-rotation-fixes and weather-landscape.** `undo` of none | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
-| The menu (`patches.sh`) | 2.0 | No. 1.2: the table and `a` | Yes, in an emulated FuriOS: nothing installed, everything installed by the version before, one of two folders installed, Android on, an older version, a damaged file, removal of every number. Not there: the state `reboot` and the question about the restart |
+| The menu (`patches.sh`) | 2.0 | The table, with everything installed before; installing with 1.2 (`a` and by number) | Yes, in an emulated FuriOS: nothing installed, everything installed by the version before, one of two folders installed, Android on, an older version, a damaged file, removal of every number. Not there: the state `reboot` and the question about the restart |
 
 On that phone most files were already in place by hand, so the scripts mainly took them over.
 
