@@ -46,6 +46,8 @@ LIST='
   part no lean-wallpapers
 9 Weather landscape
   part no weather-landscape
+10 Firefox tabs
+  part no firefox-landscape-tabs
 '
 
 usage() { sed -n '3,9p' "$0" | sed 's/^# //'; exit 2; }
@@ -281,6 +283,7 @@ install() { # <folders>
         fi
         if [ "$n" = ofono2mm-band-71 ]; then next="After the restart, switch the band on: sh patch.sh enable, in the folder $n."; fi
         if [ "$n" = weather-landscape ]; then next="If Weather is open: close it and open it again."; fi
+        if [ "$n" = firefox-landscape-tabs ]; then next="If Firefox is open: close it and open it again."; fi
       else
         bad="$bad $n" failed=yes
         echo "NOT installed: $n. $(reason "$W/$n.install")" >> "$W/why"

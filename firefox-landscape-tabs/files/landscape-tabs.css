@@ -1,0 +1,374 @@
+/* Firefox on a phone. Landscape: narrow list of tab icons, new tab and settings at the top.
+ * Portrait: horizontal tabs, two and a bit in sight.
+ * Loaded by landscape-tabs.js, which switches to vertical tabs only while the phone is in landscape.
+ * Works with and without mobile-config-firefox. */
+
+@media (-moz-pref("sidebar.verticalTabs")) and (orientation: landscape) and (max-height: 500px) {
+    /* Size c. The others follow the setting landscape-tabs.size (about:config, works at once) */
+    :root {
+        --lt-icon: 24px;
+        --lt-row: 37px;
+        --lt-width: 56px;
+        --lt-mark: 2px; /* free space beside the mark of the active tab */
+    }
+
+    @media -moz-pref("landscape-tabs.size", "a") {
+        :root {
+            --lt-icon: 20px;
+            --lt-row: 29px;
+            --lt-width: 44px;
+        }
+    }
+
+    @media -moz-pref("landscape-tabs.size", "b") {
+        :root {
+            --lt-row: 33px;
+            --lt-width: 48px;
+        }
+    }
+
+    @media -moz-pref("landscape-tabs.size", "d") {
+        :root {
+            --lt-icon: 20px;
+            --lt-width: 68px;
+        }
+    }
+
+    @media -moz-pref("landscape-tabs.size", "e") {
+        :root {
+            --lt-icon: 20px;
+            --lt-width: 131px; /* a tab in portrait at 360 points */
+        }
+    }
+
+    /* The list has one width, no matter whether Firefox calls it collapsed or expanded.
+     * #sidebar-main up to Firefox 152, #sidebar-container from 153 on */
+    #sidebar-main,
+    #sidebar-container {
+        width: var(--lt-width) !important;
+        min-width: var(--lt-width) !important;
+        max-width: var(--lt-width) !important;
+    }
+
+    sidebar-main,
+    #vertical-tabs,
+    #tabbrowser-tabs[orient="vertical"] {
+        box-sizing: border-box !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    /* Nothing that would open the wide list */
+    #sidebar-launcher-splitter,
+    #sidebar-tools-and-extensions-splitter,
+    #nav-bar #sidebar-button {
+        display: none !important;
+    }
+
+    /* Inside <sidebar-main>: room for the tabs, and the settings button in the second row */
+    .wrapper:has(> slot[name="tabstrip"]) {
+        position: relative !important;
+        width: 100% !important;
+    }
+
+    .wrapper > .buttons-wrapper {
+        display: block !important;
+        position: absolute !important;
+        top: var(--lt-row) !important;
+        inset-inline: 0 !important;
+        height: var(--lt-row) !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .buttons-wrapper > .tools-and-extensions {
+        display: block !important;
+        width: 100% !important;
+        height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    .buttons-wrapper > .overflow-button,
+    .buttons-wrapper moz-button:not([view="viewCustomizeSidebar"]) {
+        display: none !important;
+    }
+
+    .buttons-wrapper moz-button[view="viewCustomizeSidebar"] {
+        display: block !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        height: var(--lt-row) !important;
+        margin: 0 !important;
+        padding: 0 calc((var(--lt-width) - var(--lt-row)) / 2) !important;
+        --icon-size: var(--lt-icon) !important;
+        --button-size-icon: var(--lt-row) !important;
+        --button-min-height: var(--lt-row) !important;
+    }
+
+    /* New tab: Firefox has a second button for full lists, it can stand above the tabs.
+     * The space below it is for the settings button */
+    #tabbrowser-tabs[orient="vertical"] > #vertical-tabs-newtab-button {
+        display: flex !important;
+        order: -1 !important;
+        flex: none !important;
+        justify-content: center !important;
+        width: auto !important;
+        height: var(--lt-row) !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+        margin: 0 var(--lt-mark) var(--lt-row) !important;
+
+        > .toolbarbutton-icon {
+            width: var(--lt-icon) !important;
+            height: var(--lt-icon) !important;
+        }
+
+        > .toolbarbutton-text {
+            display: none !important;
+        }
+    }
+
+    #tabbrowser-tabs[orient="vertical"] #tabs-newtab-button,
+    #tabbrowser-tabs[orient="vertical"]::after {
+        display: none !important;
+    }
+
+    /* Tabs without space between them, the whole row takes the touch */
+    #tabbrowser-tabs[orient="vertical"] {
+        grid-gap: 0 !important;
+        --tab-min-height: var(--lt-row) !important;
+        --tab-block-margin: 0px !important;
+        --tab-margin-block: 0px !important;
+        --tab-height-with-margin-padding: var(--lt-row) !important;
+
+        #tabbrowser-arrowscrollbox {
+            min-height: 0 !important;
+        }
+
+        .tabbrowser-tab {
+            width: 100% !important;
+            height: var(--lt-row) !important;
+            min-height: 0 !important;
+            padding: 0 !important;
+        }
+
+        .tab-stack,
+        .tab-content {
+            min-height: 0 !important;
+        }
+
+        .tab-background {
+            width: auto !important;
+            min-height: 0 !important;
+            margin: 0 var(--lt-mark) !important;
+        }
+
+        .tab-content {
+            padding: 0 !important;
+            justify-content: center !important;
+        }
+
+        .tab-icon-stack {
+            margin: 0 !important;
+        }
+
+        .tab-throbber,
+        .tab-icon-pending,
+        .tab-icon-image {
+            width: var(--lt-icon) !important;
+            height: var(--lt-icon) !important;
+            margin: 0 !important;
+        }
+
+        /* Title, buttons for sound and closing: too small for a finger here, all in the menu of a long press */
+        .tab-label-container,
+        .tab-audio-button,
+        .tab-close-button,
+        .tab-note-icon {
+            display: none !important;
+        }
+
+        /* Tab with sound: mark at the icon, the touch goes to the tab */
+        .tab-icon-overlay:is([soundplaying], [muted], [activemedia-blocked]) {
+            display: revert !important;
+            box-sizing: border-box !important;
+            place-self: end !important;
+            position: relative !important;
+            top: 4px !important;
+            left: 7px !important;
+            width: 14px !important;
+            height: 14px !important;
+            padding: 1px !important;
+            border-radius: 50% !important;
+            background: Canvas !important;
+            fill: CanvasText !important;
+            -moz-context-properties: fill !important;
+            pointer-events: none !important;
+        }
+
+        .tab-icon-overlay[soundplaying] {
+            list-style-image: url("chrome://browser/skin/tabbrowser/tab-audio-playing-small.svg") !important;
+        }
+
+        .tab-icon-overlay[muted] {
+            list-style-image: url("chrome://browser/skin/tabbrowser/tab-audio-muted-small.svg") !important;
+        }
+    }
+
+    /* Size d: three letters beside the icon. Letters of one width, so that none is cut in the middle */
+    @media -moz-pref("landscape-tabs.size", "d") {
+        #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab {
+            /* The text takes the room that is left: icon, 5px, 22px for three letters, the rest is padding */
+            .tab-content {
+                padding: 0 calc((var(--lt-width) - var(--lt-icon) - 27px) / 2) !important;
+            }
+
+            .tab-icon-stack {
+                margin-inline-end: 5px !important;
+            }
+
+            .tab-label-container {
+                display: flex !important;
+                flex: none !important;
+                contain: none !important;
+                width: 22px !important;
+                min-width: 0 !important;
+                overflow: hidden !important;
+                mask-image: none !important;
+                font: 12px monospace !important;
+            }
+
+            .tab-label {
+                font: inherit !important;
+            }
+
+            .tab-secondary-label {
+                display: none !important;
+            }
+        }
+    }
+
+    /* Size e: icon and title as in portrait, new tab and settings share the first row */
+    @media -moz-pref("landscape-tabs.size", "e") {
+        #tabbrowser-tabs[orient="vertical"] > #vertical-tabs-newtab-button {
+            margin: 0 50% 0 0 !important;
+        }
+
+        .wrapper > .buttons-wrapper {
+            top: 0 !important;
+            inset-inline: 50% 0 !important;
+        }
+
+        .buttons-wrapper moz-button[view="viewCustomizeSidebar"] {
+            padding: 0 calc((var(--lt-width) / 2 - var(--lt-row)) / 2) !important;
+        }
+
+        #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab {
+            .tab-content {
+                padding: 0 4px 0 8px !important;
+                justify-content: flex-start !important;
+            }
+
+            .tab-icon-stack {
+                margin-inline-end: 6px !important;
+            }
+
+            /* The fade at the end comes from Firefox */
+            .tab-label-container {
+                display: flex !important;
+                width: auto !important;
+                min-width: 0 !important;
+            }
+
+            .tab-icon-overlay:is([soundplaying], [muted], [activemedia-blocked]) {
+                left: 5px !important;
+            }
+
+            /* Closing: only on the open tab, as in portrait */
+            .tab-close-button[selected]:not([pinned]) {
+                display: block !important;
+                position: static !important;
+                flex: none !important;
+                width: 24px !important;
+                height: 24px !important;
+                margin: 0 !important;
+                padding: 6px !important;
+                opacity: 1 !important;
+                background: none !important;
+                box-shadow: none !important;
+                outline: none !important;
+            }
+        }
+    }
+
+    /* Name of a tab group: one row, shortened */
+    #tabbrowser-tabs[orient="vertical"] .tab-group-label-container {
+        box-sizing: border-box !important;
+        width: 100% !important;
+        height: var(--lt-row) !important;
+        margin: 0 !important;
+        padding: 3px 4px !important;
+
+        > .tab-group-label-hover-highlight,
+        .tab-group-label {
+            box-sizing: border-box !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+        }
+    }
+
+    /* Pinned tabs one below the other as well */
+    #pinned-tabs-container[orient="vertical"] {
+        flex: none !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: 50% !important;
+        --tab-pinned-min-width: var(--lt-width) !important;
+        --tab-pinned-min-width-expanded: var(--lt-width) !important;
+        --tab-pinned-container-margin-inline-expanded: 0px !important; /* up to Firefox 152 */
+        --tab-container-margin-inline-pinned-expanded: 0px !important; /* from 153 on */
+    }
+
+    #vertical-pinned-tabs-splitter {
+        pointer-events: none !important;
+    }
+}
+
+/* Portrait: two tabs and a bit of the next one in sight. 71px: the buttons in this row, as mobile-config-firefox counts them.
+ * It makes one tab as wide as the row while "Show focused tab only" is on in about:mobile. Switched off there: nothing is changed here.
+ * A single tab keeps the whole row */
+@media (-moz-pref("mcf.tabs.showFocusedTabOnly.enabled")) and (not (-moz-pref("sidebar.verticalTabs"))) and (orientation: portrait) and (max-width: 700px) {
+    :root #tabbrowser-tabs[orient="horizontal"]:has(tab-group, #pinned-tabs-container > .tabbrowser-tab, .tabbrowser-tab:not([hidden]) ~ .tabbrowser-tab:not([hidden])) {
+        --tab-min-width-pref: calc((100vw - 71px) / 2.2) !important;
+        --tab-max-width: calc((100vw - 71px) / 2.2) !important;
+        --tab-min-width-uidensity: 0px !important;
+
+        /* A tab with sound is not wider than the others */
+        .tabbrowser-tab {
+            --tab-min-width-extra-icons: 0px !important;
+        }
+    }
+
+    /* New tab stays at its place at the right, with few tabs too */
+    #tabbrowser-tabs[orient="horizontal"] ~ #new-tab-button {
+        display: flex !important;
+    }
+
+    #tabbrowser-tabs[orient="horizontal"] #tabs-newtab-button {
+        display: none !important;
+    }
+}
+
+/* Portrait: horizontal tabs as before, without the strip of tools that newer versions of Firefox show beside the page */
+@media (not (-moz-pref("sidebar.verticalTabs"))) and (orientation: portrait) and (max-width: 500px) {
+    #sidebar-main,
+    #sidebar-container {
+        display: none !important;
+    }
+}
