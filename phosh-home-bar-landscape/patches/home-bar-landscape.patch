@@ -98,7 +98,7 @@ diff --git a/src/home.c b/src/home.c
    /* Avoid negative values when resizing the surface */
    progress = MAX (0, progress);
  
-@@ -675,6 +713,7 @@
+@@ -680,6 +718,7 @@
  
    if (self->state != state) {
      self->state = state;
@@ -106,7 +106,7 @@ diff --git a/src/home.c b/src/home.c
      g_object_notify_by_pspec (G_OBJECT (self), props[PROP_HOME_STATE]);
    }
  
-@@ -861,6 +900,7 @@
+@@ -866,6 +905,7 @@
    gtk_widget_init_template (GTK_WIDGET (self));
  
    self->use_background = TRUE;

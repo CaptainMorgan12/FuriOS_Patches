@@ -4,6 +4,8 @@ Changes that concern only texts or pictures are not listed.
 
 | Date | Patch | Version | Change |
 |---|---|---|---|
+| 2026-12-31 | phosh-switcher-cards | 1.6 | Fixed: since 1.4, the keyboard could fold under a password prompt or on the lock screen. A touch on the password field opens it again |
+| 2026-12-31 | phosh-home-bar-landscape | 1.5 | Fixed: since 1.3, the keyboard could fold under a password prompt or on the lock screen. A touch on the password field opens it again |
 | 2026-12-31 | keyboard-lower-split | 1.4 | Fixed: with no keyboard language set, the first opening after a start showed the terminal layout. It shows English, as on FuriOS |
 | 2026-12-31 | keyboard-lower-split | 1.3 | An open keyboard stays open when the phone is turned, also in GNOME Console. There, tap the terminal once before typing |
 | 2026-12-31 | keyboard-lower-split | 1.2 | In landscape, all 19 terminal keys and six word suggestions are in sight. A layout chosen by hand stays when the phone is turned |

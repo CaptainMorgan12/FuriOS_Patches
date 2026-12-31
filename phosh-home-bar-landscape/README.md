@@ -22,7 +22,7 @@
 
 Portrait is unchanged. The patch is a workaround: other controls at the long edges stay affected.
 
-It contains [phosh-switcher-cards](../phosh-switcher-cards/) 1.5 and takes its place, because both replace `/usr/libexec/phosh`. Each one installs over the other, no undo needed. Holding the home bar over an Android app does not open the keyboard, because Android has its own.
+It contains [phosh-switcher-cards](../phosh-switcher-cards/) 1.6 and takes its place, because both replace `/usr/libexec/phosh`. Each one installs over the other, no undo needed. Holding the home bar over an Android app does not open the keyboard, because Android has its own.
 
 ## Install
 
@@ -57,13 +57,14 @@ If the screen stays black, the phone alone has no proven way back. The section "
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
+| 1.5 | - | Password prompt after a typed PIN: the keyboard opens. In landscape, the field is in sight above the split keyboard. More: phosh-switcher-cards 1.6 |
 | 1.4 | 2026-12-30: app switcher, home bar and screen rotation | See phosh-switcher-cards 1.5 |
 | 1.3 | 2026-12-29: two rows of apps in the app switcher in landscape, cards fill their width, no keyboard behind Android apps | Home bar held in both directions over Linux and Android apps, search field with the keyboard, keyboard on the lock screen in portrait |
 | 1.3, slow swipe up over an Android app | - | Corrected after the test on the phone |
 | 1.0 | 2026-12-28: holding the home bar in landscape works better | Turn, lock screen and app switcher, with a bar of 42 px |
 | `patch.sh` | `install` | `install`, update, `undo` |
 
-**Not tested:** the two changes of 1.4 one by one on the phone, and the higher bar with the glove mode on.
+**Not tested:** the changes of 1.5 on a phone, the two changes of 1.4 one by one on the phone, and the higher bar with the glove mode on.
 
 ## Environment
 
@@ -76,7 +77,7 @@ If the screen stays black, the phone alone has no proven way back. The section "
 
 ## For maintainers
 
-`prebuilt/phosh` is built from this source plus ten diffs. The first nine are those of [phosh-switcher-cards](../phosh-switcher-cards/README.md#for-maintainers), in the same order. The last one is [`home-bar-landscape.patch`](patches/home-bar-landscape.patch):
+`prebuilt/phosh` is built from this source plus eleven diffs. The first ten are those of [phosh-switcher-cards](../phosh-switcher-cards/README.md#for-maintainers), in the same order. The last one is [`home-bar-landscape.patch`](patches/home-bar-landscape.patch):
 
 - `src/home.c`: the height of the bar follows the shape of the surface in `on_configure_event()`. Margin, exclusive zone and progress use it instead of `PHOSH_HOME_BAR_HEIGHT`. The offset is a constant in `src/home.h`.
 - `src/shell.c`: usable area in landscape.

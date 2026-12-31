@@ -1,0 +1,95 @@
+system-prompt: Make sure there's a keyboard
+
+The prompts for passwords (keyring, Wi-Fi, polkit) cover the home bar, so the keyboard has to open on
+its own. later-pictures.patch folds it together with the overview: when a window opened or closed
+behind a prompt the keyboard was gone, on the lock screen too. Leave it alone there.
+
+Touching the entry again didn't bring it back, also without that patch: the text input is enabled
+already, so the input method isn't told. Ask for the keyboard when the entry is touched. Applies after
+android-no-osk.patch.
+
+diff --git a/src/home.c b/src/home.c
+--- a/src/home.c
++++ b/src/home.c
+@@ -608,11 +608,16 @@
+ 
+ 
+ /* The keyboard isn't visible below the overview but still takes room from the windows, so they'd
+- * look cut off there */
++ * look cut off there. Leave it to the lock screen or a system prompt above the overview though. */
+ static void
+ fold_osk (void)
+ {
+-  PhoshOskManager *osk = phosh_shell_get_osk_manager (phosh_shell_get_default ());
++  PhoshShell *shell = phosh_shell_get_default ();
++  PhoshOskManager *osk = phosh_shell_get_osk_manager (shell);
++
++  if (phosh_shell_get_locked (shell) ||
++      phosh_shell_get_state (shell) & PHOSH_STATE_MODAL_SYSTEM_PROMPT)
++    return;
+ 
+   if (phosh_osk_manager_get_visible (osk))
+     phosh_osk_manager_set_visible (osk, FALSE);
+diff --git a/src/overview.c b/src/overview.c
+--- a/src/overview.c
++++ b/src/overview.c
+@@ -148,9 +148,9 @@
+     unsettle (self, SETTLE_TIME_WAKEUP);
+ 
+   /* Android has its own keyboard, ours would stay open unseen behind the window. The unfolded overview
+-   * needs it for the search, it's folded together with that then. */
++   * needs it for the search, it's folded together with that then. System prompts need it as well. */
+   if (activity && is_android (activity) && !phosh_shell_get_locked (shell) &&
+-      !(phosh_shell_get_state (shell) & PHOSH_STATE_OVERVIEW))
++      !(phosh_shell_get_state (shell) & (PHOSH_STATE_OVERVIEW | PHOSH_STATE_MODAL_SYSTEM_PROMPT)))
+     phosh_osk_manager_set_visible (phosh_shell_get_osk_manager (shell), FALSE);
+ }
+ 
+diff --git a/src/password-entry.c b/src/password-entry.c
+--- a/src/password-entry.c
++++ b/src/password-entry.c
+@@ -6,7 +6,9 @@
+  * Author: Rudra Pratap Singh <rudra@peartree.to>
+  */
+ 
++#include "osk-manager.h"
+ #include "password-entry.h"
++#include "shell-priv.h"
+ 
+ #define PASSWORD_EYE_OPEN  "eye-open-negative-filled-symbolic"
+ #define PASSWORD_EYE_CLOSE "eye-not-looking-symbolic"
+@@ -43,6 +45,18 @@
+ }
+ 
+ 
++/* When it's focused already the keyboard doesn't get to know that it was touched, so it wouldn't
++ * unfold again. The prompts cover the home bar, there's no other way to get it. */
++static void
++on_pressed (PhoshPasswordEntry *self)
++{
++  PhoshOskManager *osk = phosh_shell_get_osk_manager (phosh_shell_get_default ());
++
++  if (phosh_osk_manager_get_available (osk))
++    phosh_osk_manager_set_visible (osk, TRUE);
++}
++
++
+ static void
+ phosh_password_entry_class_init (PhoshPasswordEntryClass *klass)
+ {
+@@ -57,7 +71,15 @@
+ static void
+ phosh_password_entry_init (PhoshPasswordEntry *self)
+ {
++  GtkGesture *gesture;
++
+   gtk_widget_init_template (GTK_WIDGET (self));
++
++  /* The entry claims the touch, so look at it before */
++  gesture = gtk_gesture_multi_press_new (GTK_WIDGET (self));
++  gtk_event_controller_set_propagation_phase (GTK_EVENT_CONTROLLER (gesture), GTK_PHASE_CAPTURE);
++  g_signal_connect_swapped (gesture, "pressed", G_CALLBACK (on_pressed), self);
++  g_object_set_data_full (G_OBJECT (self), "osk-gesture", gesture, g_object_unref);
+ }
+ 
+ 
