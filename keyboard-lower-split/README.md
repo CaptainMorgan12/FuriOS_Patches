@@ -21,10 +21,26 @@ A lower on-screen keyboard. In landscape it is split in two halves, so that the 
 **What changes**
 
 - Landscape: every layout except emoji is split in two halves, with one half of the space bar on each side. Word suggestions, the clipboard button and the terminal keys move into the gap.
+- Terminal in landscape: all 19 keys of FuriOS are in sight.
+- A layout chosen by hand stays when the phone is turned.
 - The number pad is as high as the letters. In landscape the digits are on the left, ABC, delete and enter on the right. There, the height stays the same between text and number fields.
 - Portrait: about a tenth lower, not split.
 - Letters keep their size. Only the keys are lower or closer together.
 - When the keyboard closes, the app gets its room first, and the keyboard starts to move 0.1 seconds later. Opening is as fast as before.
+
+**New in 1.2**
+
+| Landscape, or while turning | 1.1 | 1.2 |
+|---|---|---|
+| Keys for the terminal in the gap | 12 of 19 in sight, the rest by scrolling | All 19. Up to 20 fit without scrolling; if fewer are selected in the settings, they stand in the middle, in one column (up to 4 keys), two (8), three (12) or four (20) |
+| Word suggestions in the gap | One column, 3 in sight | Two columns, 6 in sight. A long word takes a whole row |
+| A layout is chosen by hand, for example English in the terminal, and the phone is turned | The keyboard goes back to the layout of the app | The chosen layout stays |
+
+![Terminal keys and word suggestions between the two halves of the keyboard. Left: 1.1 with 12 keys and 3 suggestions. Right: 1.2 with 19 keys and 6 suggestions](../media/keyboard-gap.png)
+
+*Drawn on a PC with the same keyboard program.*
+
+The terminal app of FuriOS (GNOME Console) closes the keyboard when the phone is turned. That is unchanged: one tap brings it back, now with the chosen layout. Fields for numbers still get the number pad.
 
 **New in 1.1**
 
@@ -39,7 +55,7 @@ The last row was measured with apps that need 15 and 60 ms to draw, and with a b
 
 ## All layouts
 
-Letters, word suggestions, terminal, numbers, emoji and a key held for more signs. The numbers above the pictures are the height of the keyboard.
+Letters, word suggestions, terminal, numbers, emoji and a key held for more signs. The numbers above the pictures are the height of the keyboard. The pictures show 1.0; since 1.2, the terminal keys and word suggestions in landscape are arranged as in the picture under "New in 1.2".
 
 **Landscape**
 
@@ -110,9 +126,9 @@ The commands need a working keyboard. If it does not appear, the way back is a l
 | Original `/usr/bin/phosh-osk-stevia` | sha256 `45af376c9cf967cf…` |
 | Source | [World/Phosh/stevia, v0.57.0](https://gitlab.gnome.org/World/Phosh/stevia/-/tree/v0.57.0), as packaged by Debian |
 
-**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-28, 1.0: letters, emoji and terminal in portrait and landscape, turning with the keyboard open. That build had the same changes, but no Varnam input (Malayalam). 1.1 on 2026-12-30, the same program, put in place by hand: opening and closing look right, no background is visible any more. In a recording of the same phone with the build before, it was visible in 8 of 13 closings. The number pad and the bar after a PIN field were not reported on one by one.  
-**On a PC:** `prebuilt/phosh-osk-stevia` under emulation, portrait and landscape. For 1.1: 280 combinations of direction, layout, suggestions and kind of text field, checked for empty bars, height and covered elements, in two runs with the build before the last one. One fault was found and corrected; that state and its neighbours, 9 in all, were right afterwards. The whole run was not repeated with the final program; 17 steps with it were right. The tests of Stevia: 75 of 75 passed with 1.0. With the build before the last one of 1.1, 74 of 75; the remaining one needs data for Malayalam that was missing on the PC. `patch.sh` 1.0 has run on the phone as `install`; 1.1, the update and `undo` only on a PC (emulated FuriOS).
+**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-28, 1.0: letters, emoji and terminal in portrait and landscape, turning with the keyboard open. That build had the same changes, but no Varnam input (Malayalam). 1.1 on 2026-12-30, the same program, put in place by hand: opening and closing look right, no background is visible any more. In a recording of the same phone with the build before, it was visible in 8 of 13 closings. The number pad and the bar after a PIN field were not reported on one by one. 1.2 on 2026-12-30, the same program, put in place by hand: in landscape all terminal keys are in sight and word suggestions are in two columns; English chosen by hand in a terminal stays when the phone is turned.  
+**On a PC:** `prebuilt/phosh-osk-stevia` under emulation, portrait and landscape. For 1.1: 280 combinations of direction, layout, suggestions and kind of text field, checked for empty bars, height and covered elements, in two runs with the build before the last one. One fault was found and corrected; that state and its neighbours, 9 in all, were right afterwards. The whole run was not repeated with the final program; 17 steps with it were right. For 1.2: height, keys and suggestions in landscape with the final program, with 3, 8, 19 and 23 terminal keys; portrait looks the same as before these changes. The chosen layout was tested with GNOME Console, English and emoji, one turn there and back, with the build before the last one. The keys were tried one after the other with an earlier build too; after that, the size of long labels and the place of a single column were corrected. The 280 combinations and the tests of Stevia were not repeated. The tests of Stevia: 75 of 75 passed with 1.0. With the build before the last one of 1.1, 74 of 75; the remaining one needs data for Malayalam that was missing on the PC. `patch.sh` 1.0 has run on the phone as `install`; the later versions, the update and `undo` only on a PC (emulated FuriOS).
 
 ## For maintainers
 
-The four diffs apply to Stevia 0.57.0 in this order: [`height-and-split.patch`](patches/height-and-split.patch), [`number-pad.patch`](patches/number-pad.patch), [`height-change.patch`](patches/height-change.patch), [`fold.patch`](patches/fold.patch); the last three are new in 1.1. All new settings are 0 by default and then give the same picture as before; the values above come from `prebuilt/90_keyboard-lower-split.gschema.override`. `src/pos-size-manager.c`: the height is computed from the physical size and has no upper limit; the FLX1s reports 63 x 129 mm. `src/pos-osk-widget.c`: position of the keys in a split row, two boxes for the space bar, nearest key for touches in the gap. `src/pos-input-surface.c`, `src/ui/input-surface.ui`: completion bar and shortcuts in the gap. Cause of the empty bar: `HdyDeck` is as high as its highest page, also when that page is hidden, and the number pad needs 196 points once `pos_keypad_set_letters_visible()` was called; now it counts only while it is shown. The background was visible because the new height and the exclusive zone took effect before the picture of the keyboard and of the app belonged to it; FuriOS and Stevia 0.57.0 have the same order. Now the app gets the room first, and the height changes with the matching picture 100 ms later. Not offered to Stevia yet.
+The four diffs apply to Stevia 0.57.0 in this order: [`height-and-split.patch`](patches/height-and-split.patch), [`number-pad.patch`](patches/number-pad.patch), [`height-change.patch`](patches/height-change.patch), [`fold.patch`](patches/fold.patch), [`keep-layout.patch`](patches/keep-layout.patch), [`terminal-keys.patch`](patches/terminal-keys.patch), [`suggestions-columns.patch`](patches/suggestions-columns.patch); the second to fourth are new in 1.1, the last three in 1.2. All new settings are 0 by default and then give the same picture as before; the values above come from `prebuilt/90_keyboard-lower-split.gschema.override`. `src/pos-size-manager.c`: the height is computed from the physical size and has no upper limit; the FLX1s reports 63 x 129 mm. `src/pos-osk-widget.c`: position of the keys in a split row, two boxes for the space bar, nearest key for touches in the gap. `src/pos-input-surface.c`, `src/ui/input-surface.ui`: completion bar and shortcuts in the gap. Cause of the empty bar: `HdyDeck` is as high as its highest page, also when that page is hidden, and the number pad needs 196 points once `pos_keypad_set_letters_visible()` was called; now it counts only while it is shown. The background was visible because the new height and the exclusive zone took effect before the picture of the keyboard and of the app belonged to it; FuriOS and Stevia 0.57.0 have the same order. Now the app gets the room first, and the height changes with the matching picture 100 ms later. Cause of the lost layout: Console loses the focus while it adapts to the turned screen, the keyboard folds, and at the end of every fold Stevia selects the layout by the kind of text field; now not if the fold ends within 1.5 seconds after a turn. FuriOS and Stevia 0.57.0 do the same. Not offered to Stevia yet.

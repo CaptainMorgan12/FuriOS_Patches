@@ -1,0 +1,333 @@
+osk: Show the terminal shortcuts of a split keyboard in columns
+
+In the gap a long label made its whole column wide, so 12 of the 19 default shortcuts were visible.
+Use columns of the same width in the middle of the gap, as many as needed: up to three with rows as
+high as the ones of the letters, four with five rows from 13 shortcuts on. Modifiers are in a small
+first line above the key, labels that are still too wide get smaller. With more than 20 shortcuts the
+bar scrolls by whole columns. Above the keys nothing changes.
+
+diff --git a/src/pos-input-surface.c b/src/pos-input-surface.c
+index b781705..96ace18 100644
+--- a/src/pos-input-surface.c
++++ b/src/pos-input-surface.c
+@@ -1325,7 +1325,13 @@ on_get_bar_position (GtkOverlay *overlay, GtkWidget *child, GdkRectangle *alloca
+ {
+   GtkWidget *osk = hdy_deck_get_visible_child (self->deck);
+ 
+-  return POS_IS_OSK_WIDGET (osk) && pos_osk_widget_get_gap (POS_OSK_WIDGET (osk), allocation);
++  if (!POS_IS_OSK_WIDGET (osk) || !pos_osk_widget_get_gap (POS_OSK_WIDGET (osk), allocation))
++    return FALSE;
++
++  if (child == GTK_WIDGET (self->shortcuts_bar))
++    pos_shortcuts_bar_set_gap (self->shortcuts_bar, allocation);
++
++  return TRUE;
+ }
+ 
+ 
+@@ -1359,6 +1365,8 @@ update_bar_place (PosInputSurface *self)
+   gboolean in_gap = self->split > 0.0 && POS_IS_OSK_WIDGET (hdy_deck_get_visible_child (self->deck));
+ 
+   place_bar (self, GTK_WIDGET (self->shortcuts_bar), in_gap);
++  if (!in_gap)
++    pos_shortcuts_bar_set_gap (self->shortcuts_bar, NULL);
+   place_bar (self, self->completion_bar, in_gap);
+   pos_completion_bar_set_row_height (POS_COMPLETION_BAR (self->completion_bar),
+                                      in_gap ? pos_osk_widget_get_key_height (POS_OSK_WIDGET (hdy_deck_get_visible_child (self->deck))) : 0);
+diff --git a/src/pos-shortcuts-bar.c b/src/pos-shortcuts-bar.c
+index d022c55..c8fec5e 100644
+--- a/src/pos-shortcuts-bar.c
++++ b/src/pos-shortcuts-bar.c
+@@ -10,6 +10,8 @@
+ 
+ #include "pos-shortcuts-bar.h"
+ 
++#include <math.h>
++
+ /* TODO: Relocatable schema for different OSKs ? */
+ #define SHORTCUTS_SCHEMA_ID "mobi.phosh.osk.Terminal"
+ #define SHORTCUTS_KEY       "shortcuts"
+@@ -17,6 +19,18 @@
+ #define LONG_PRESS_DELAY_MS  400
+ #define LONG_PRESS_REPEAT_MS 80
+ 
++/* The shortcuts in the gap of a split keyboard: up to three columns with rows as high as the ones
++ * of the letters, then four with lower ones, that's 20 without scrolling */
++#define GAP_MAX_COLUMNS 4
++#define GAP_ROWS        4
++#define GAP_ROWS_LOW    5
++#define GAP_KEY_WIDTH   60
++#define GAP_LABEL_PADDING 6
++#define GAP_SNAP_MS 150
++
++/* As in the ui file */
++#define MIN_CONTENT_WIDTH 100
++
+ enum {
+   PROP_0,
+   PROP_LATCHED_MODIFIERS,
+@@ -51,6 +65,7 @@ G_DEFINE_BOXED_TYPE (PosShortcut, pos_shortcut, pos_shortcut_ref, pos_shortcut_u
+ typedef struct _PosShortcutsBar {
+   GtkBox          parent;
+ 
++  GtkScrolledWindow *scrolled_window;
+   GtkFlowBox     *shortcuts_box;
+   guint           n_shortcuts;
+   GdkModifierType latched;
+@@ -59,6 +74,11 @@ typedef struct _PosShortcutsBar {
+   guint           long_press_id;
+ 
+   GSettings      *settings;
++
++  /* Size of a key in the gap, 0 above the keys */
++  int             cell_width;
++  int             cell_height;
++  guint           snap_id;
+ } PosShortcutsBar;
+ 
+ G_DEFINE_TYPE (PosShortcutsBar, pos_shortcuts_bar, GTK_TYPE_BOX);
+@@ -260,6 +280,160 @@ on_button_released (PosShortcutsBar *self, GdkEvent *event, GtkButton *btn)
+ }
+ 
+ 
++/* Make a label smaller if there's not enough room for it */
++static void
++fit_label (GtkWidget *label, const char *text, int percent, int room)
++{
++  g_autofree char *markup = g_markup_printf_escaped ("<span size='%d%%'>%s</span>", percent, text);
++  int width;
++
++  /* Without being visible it has no size */
++  gtk_widget_set_visible (label, TRUE);
++  gtk_label_set_markup (GTK_LABEL (label), markup);
++  gtk_widget_get_preferred_width (label, NULL, &width);
++  if (width > room) {
++    g_autofree char *smaller = g_markup_printf_escaped ("<span size='%d%%'>%s</span>",
++                                                        MAX (percent * room / width, 1), text);
++
++    gtk_label_set_markup (GTK_LABEL (label), smaller);
++  }
++}
++
++
++/* The modifiers in a small first line, the key below */
++static GtkWidget *
++build_two_lines (PosShortcut *shortcut, int room)
++{
++  g_autofree char *key = gtk_accelerator_get_label (shortcut->key, 0);
++  g_autofree char *full = gtk_accelerator_get_label (shortcut->key, shortcut->modifiers & ~GDK_SHIFT_MASK);
++  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
++  GtkWidget *line = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 2);
++  GtkWidget *label = gtk_label_new (NULL);
++
++  gtk_widget_set_halign (line, GTK_ALIGN_CENTER);
++  gtk_widget_set_valign (box, GTK_ALIGN_CENTER);
++  gtk_style_context_add_class (gtk_widget_get_style_context (line), "modifiers");
++
++  if (shortcut->modifiers & GDK_SHIFT_MASK) {
++    GtkWidget *image = gtk_image_new_from_icon_name ("keyboard-shift-filled-symbolic", GTK_ICON_SIZE_MENU);
++
++    gtk_image_set_pixel_size (GTK_IMAGE (image), 9);
++    gtk_container_add (GTK_CONTAINER (line), image);
++    room -= 11;
++  }
++
++  if (strlen (full) > strlen (key) + 1) {
++    GtkWidget *modifiers = gtk_label_new (NULL);
++    g_autofree char *names = g_strndup (full, strlen (full) - strlen (key) - 1);
++
++    fit_label (modifiers, names, 65, room);
++    gtk_container_add (GTK_CONTAINER (line), modifiers);
++  }
++
++  fit_label (label, key, 100, room);
++  gtk_container_add (GTK_CONTAINER (box), line);
++  gtk_container_add (GTK_CONTAINER (box), label);
++  gtk_widget_show_all (box);
++
++  return box;
++}
++
++
++static void
++update_button (GtkWidget *widget, gpointer data)
++{
++  PosShortcutsBar *self = POS_SHORTCUTS_BAR (data);
++  GtkWidget *btn = gtk_bin_get_child (GTK_BIN (widget));
++  PosShortcut *shortcut = g_object_get_data (G_OBJECT (btn), "pos-shortcut");
++  int room = self->cell_width - GAP_LABEL_PADDING;
++
++  gtk_widget_set_size_request (widget, self->cell_width ?: -1, self->cell_height ?: -1);
++
++  /* Drops what was in there before */
++  gtk_button_set_label (GTK_BUTTON (btn), shortcut->name);
++  if (!self->cell_width)
++    return;
++
++  if (shortcut->key && shortcut->modifiers) {
++    gtk_container_remove (GTK_CONTAINER (btn), gtk_bin_get_child (GTK_BIN (btn)));
++    gtk_container_add (GTK_CONTAINER (btn), build_two_lines (shortcut, room));
++  } else {
++    fit_label (gtk_bin_get_child (GTK_BIN (btn)), shortcut->name, 100, room);
++  }
++}
++
++
++static gboolean
++on_snap_timeout (gpointer data)
++{
++  PosShortcutsBar *self = POS_SHORTCUTS_BAR (data);
++  GtkAdjustment *adjustment = gtk_scrolled_window_get_hadjustment (self->scrolled_window);
++
++  self->snap_id = 0;
++  if (self->cell_width) {
++    double columns = round (gtk_adjustment_get_value (adjustment) / self->cell_width);
++
++    gtk_adjustment_set_value (adjustment, columns * self->cell_width);
++  }
++
++  return G_SOURCE_REMOVE;
++}
++
++
++/* Don't leave half a column at the edge */
++static void
++on_scrolled (PosShortcutsBar *self)
++{
++  g_clear_handle_id (&self->snap_id, g_source_remove);
++  if (self->cell_width)
++    self->snap_id = g_timeout_add (GAP_SNAP_MS, on_snap_timeout, self);
++}
++
++
++/**
++ * pos_shortcuts_bar_set_gap:
++ * @self: The shortcuts bar
++ * @gap:(inout)(nullable): The gap the bar is in or %NULL if it's above the keys
++ *
++ * In the gap of a split keyboard the shortcuts are in columns of the same width. There are as many
++ * as needed, @gap gets adjusted so that they are in the middle of it.
++ */
++void
++pos_shortcuts_bar_set_gap (PosShortcutsBar *self, GdkRectangle *gap)
++{
++  g_autoptr (GList) children = NULL;
++  int n_shortcuts, columns = 0, rows = 0, width = 0, height = 0;
++
++  g_return_if_fail (POS_IS_SHORTCUTS_BAR (self));
++
++  if (gap) {
++    children = gtk_container_get_children (GTK_CONTAINER (self->shortcuts_box));
++    n_shortcuts = g_list_length (children);
++
++    columns = CLAMP ((n_shortcuts + GAP_ROWS - 1) / GAP_ROWS, 1, GAP_MAX_COLUMNS);
++    rows = columns < GAP_MAX_COLUMNS ? GAP_ROWS : GAP_ROWS_LOW;
++    width = MIN (gap->width / columns, GAP_KEY_WIDTH);
++    height = gap->height / rows;
++
++    gap->x += (gap->width - width * columns) / 2;
++    gap->width = width * columns;
++  }
++
++  if (self->cell_width == width && self->cell_height == height)
++    return;
++
++  self->cell_width = width;
++  self->cell_height = height;
++  gtk_flow_box_set_homogeneous (self->shortcuts_box, !!gap);
++  gtk_flow_box_set_min_children_per_line (self->shortcuts_box, rows);
++  gtk_flow_box_set_max_children_per_line (self->shortcuts_box, rows ?: 7);
++  gtk_widget_set_valign (GTK_WIDGET (self->shortcuts_box), gap ? GTK_ALIGN_START : GTK_ALIGN_FILL);
++  /* A single column is less wide than what's fine above the keys */
++  gtk_scrolled_window_set_min_content_width (self->scrolled_window, gap ? -1 : MIN_CONTENT_WIDTH);
++  gtk_container_foreach (GTK_CONTAINER (self->shortcuts_box), update_button, self);
++}
++
++
+ static void
+ on_shortcuts_changed (PosShortcutsBar *self,
+                       const char      *key,
+@@ -326,6 +500,10 @@ on_shortcuts_changed (PosShortcutsBar *self,
+     gtk_flow_box_insert (self->shortcuts_box, child, -1);
+   }
+ 
++  /* In the gap: get the place and the format for the new number of shortcuts */
++  self->cell_width = self->cell_height = 0;
++  gtk_widget_queue_resize (GTK_WIDGET (self));
++
+   if (self->n_shortcuts == n_shortcuts)
+     return;
+ 
+@@ -365,6 +543,7 @@ pos_shortcuts_bar_finalize (GObject *object)
+ 
+   g_clear_pointer (&self->long_pressed, pos_shortcut_unref);
+   g_clear_handle_id (&self->long_press_id, g_source_remove);
++  g_clear_handle_id (&self->snap_id, g_source_remove);
+ 
+   G_OBJECT_CLASS (pos_shortcuts_bar_parent_class)->finalize (object);
+ }
+@@ -422,6 +601,7 @@ pos_shortcuts_bar_class_init (PosShortcutsBarClass *klass)
+ 
+   gtk_widget_class_set_template_from_resource (widget_class,
+                                                "/mobi/phosh/stevia/ui/shortcuts-bar.ui");
++  gtk_widget_class_bind_template_child (widget_class, PosShortcutsBar, scrolled_window);
+   gtk_widget_class_bind_template_child (widget_class, PosShortcutsBar, shortcuts_box);
+ 
+   gtk_widget_class_set_css_name (widget_class, "pos-shortcuts-bar");
+@@ -433,6 +613,12 @@ pos_shortcuts_bar_init (PosShortcutsBar *self)
+ {
+   gtk_widget_init_template (GTK_WIDGET (self));
+ 
++  g_signal_connect_object (gtk_scrolled_window_get_hadjustment (self->scrolled_window),
++                           "value-changed",
++                           G_CALLBACK (on_scrolled),
++                           self,
++                           G_CONNECT_SWAPPED);
++
+   self->settings = g_settings_new (SHORTCUTS_SCHEMA_ID);
+   g_signal_connect_swapped (self->settings, "changed::" SHORTCUTS_KEY,
+                             G_CALLBACK (on_shortcuts_changed),
+diff --git a/src/pos-shortcuts-bar.h b/src/pos-shortcuts-bar.h
+index 1b234f9..7a99441 100644
+--- a/src/pos-shortcuts-bar.h
++++ b/src/pos-shortcuts-bar.h
+@@ -31,5 +31,6 @@ PosShortcutsBar    *pos_shortcuts_bar_new (void);
+ guint               pos_shortcuts_bar_get_num_shortcuts (PosShortcutsBar *self);
+ GdkModifierType     pos_shortcuts_bar_get_latched_modifiers (PosShortcutsBar *self);
+ void                pos_shortcuts_bar_unlatch_modifiers (PosShortcutsBar *self);
++void                pos_shortcuts_bar_set_gap (PosShortcutsBar *self, GdkRectangle *gap);
+ 
+ G_END_DECLS
+diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
+index b17c712..2621651 100644
+--- a/src/stylesheet/common.css
++++ b/src/stylesheet/common.css
+@@ -155,12 +155,25 @@ pos-shortcuts-bar.in-gap flowboxchild {
+ }
+ 
+ pos-shortcuts-bar.in-gap button {
+-  padding: 0 4px;
+-  min-width: 36px;
+-  min-height: 32px;
++  padding: 0;
++  min-width: 0;
++  min-height: 0;
+   margin: 2px;
+ }
+ 
++pos-shortcuts-bar.in-gap .modifiers {
++  margin-bottom: -3px;
++}
++
++/* There's more to scroll to */
++pos-shortcuts-bar.in-gap undershoot.left {
++  background: linear-gradient(to right, alpha(@pos_fg_color, 0.45), transparent 6px);
++}
++
++pos-shortcuts-bar.in-gap undershoot.right {
++  background: linear-gradient(to left, alpha(@pos_fg_color, 0.45), transparent 6px);
++}
++
+ /* FIXME: an override to prevent double highlighting on some buttons */
+ pos-shortcuts-bar button:hover {
+   background: shade(@pos_key_bg_color, 0.75);

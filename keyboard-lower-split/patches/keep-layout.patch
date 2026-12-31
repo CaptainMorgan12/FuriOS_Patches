@@ -1,0 +1,64 @@
+osk: Keep the layout when the output is turned
+
+Applications like GNOME Console lose the focus while they adapt to the turned output. The keyboard
+folds, and at the end of every fold the layout is selected by the input purpose: a language or the
+emoji picked by the user in a terminal became the terminal layout again. Don't select it when the
+fold came with the turn. Folding for other reasons is unchanged.
+
+diff --git a/src/pos-input-surface.c b/src/pos-input-surface.c
+index be99d08..b781705 100644
+--- a/src/pos-input-surface.c
++++ b/src/pos-input-surface.c
+@@ -50,6 +50,9 @@
+  * need one or two frames, 100ms is enough for one that takes 60ms. */
+ #define APP_RESIZE_MS 100
+ 
++/* A fold that ends this soon after the output was turned came with the turn */
++#define TURN_MS 1500
++
+ #define BS_KEY_REPEAT_DELAY 700
+ #define BS_KEY_REPEAT_INTERVAL_CHAR 50
+ #define BS_KEY_REPEAT_INTERVAL_WORD 150
+@@ -186,6 +189,8 @@ struct _PosInputSurface {
+   char                       *surround_before;
+   /* layout-override */
+   gboolean                    layout_overriden;
++  /* When the width changed the last time */
++  gint64                      turned;
+ };
+ 
+ 
+@@ -1165,7 +1170,9 @@ animate_cb (GtkWidget     *widget,
+   pos_input_surface_move (self);
+ 
+   if (finished) {
+-    if (!self->animation.show)
++    /* Some applications lose the focus when they adapt to the turned output. That's no reason
++     * to give up the layout the user picked. */
++    if (!self->animation.show && g_get_monotonic_time () - self->turned > TURN_MS * 1000)
+       select_layout_by_im_purpose (self);
+     return G_SOURCE_REMOVE;
+   }
+@@ -2438,6 +2445,13 @@ static GActionEntry entries[] =
+ };
+ 
+ 
++static void
++on_configured_width_changed (PosInputSurface *self)
++{
++  self->turned = g_get_monotonic_time ();
++}
++
++
+ static void
+ pos_input_surface_init (PosInputSurface *self)
+ {
+@@ -2461,6 +2475,8 @@ pos_input_surface_init (PosInputSurface *self)
+   completion_action = g_property_action_new ("word-completion", self, "completion-enabled");
+   g_action_map_add_action (G_ACTION_MAP (self), G_ACTION (completion_action));
+ 
++  g_signal_connect (self, "notify::configured-width", G_CALLBACK (on_configured_width_changed), NULL);
++
+   /* Ensure initial sync */
+   self->screen_keyboard_enabled = -1;
+   self->surface_visible = -1;

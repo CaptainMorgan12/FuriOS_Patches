@@ -1,0 +1,118 @@
+osk: Show the completions of a split keyboard in two columns
+
+In the gap only three completions were visible, the others had to be scrolled to. Put two of them
+side by side, one that's too wide for a column gets a whole row. The order stays. Above the keys
+nothing changes.
+
+diff --git a/src/pos-completions-box.c b/src/pos-completions-box.c
+index 9df5192..9590c9c 100644
+--- a/src/pos-completions-box.c
++++ b/src/pos-completions-box.c
+@@ -30,10 +30,82 @@ static guint signals[N_SIGNALS];
+ 
+ struct _PosCompletionsBox {
+   GtkBox parent;
++
++  /* Width of the columns the height was calculated for */
++  int    columns_width;
+ };
+ G_DEFINE_TYPE (PosCompletionsBox, pos_completions_box, GTK_TYPE_BOX)
+ 
+ 
++/* Vertical, i.e. in the gap of a split keyboard, the completions are in two columns, left to right
++ * and then the next row. One that's too wide for a column gets a row. Returns the height. */
++static int
++place_in_columns (PosCompletionsBox *self, int view_width, GtkAllocation *allocation)
++{
++  g_autoptr (GList) children = gtk_container_get_children (GTK_CONTAINER (self));
++  int width = view_width / 2, row_height = 0, row = 0, column = 0;
++
++  for (GList *l = children; l; l = l->next) {
++    int natural, height;
++    gboolean whole_row;
++
++    gtk_widget_get_preferred_width (l->data, NULL, &natural);
++    gtk_widget_get_preferred_height (l->data, &height, NULL);
++    row_height = MAX (row_height, height);
++
++    whole_row = natural > width;
++    if (whole_row && column == 1) {
++      row++;
++      column = 0;
++    }
++
++    if (allocation) {
++      GtkAllocation child = {
++        .x = allocation->x + column * width,
++        .y = allocation->y + row * row_height,
++        .width = whole_row ? MAX (natural, view_width) : width,
++        .height = row_height,
++      };
++
++      gtk_widget_size_allocate (l->data, &child);
++    }
++
++    if (whole_row || column == 1) {
++      row++;
++      column = 0;
++    } else {
++      column = 1;
++    }
++  }
++
++  return (row + column) * row_height;
++}
++
++
++static int
++get_view_width (GtkWidget *widget)
++{
++  GtkWidget *parent = gtk_widget_get_parent (widget);
++
++  return parent ? gtk_widget_get_allocated_width (parent) : 1;
++}
++
++
++static void
++pos_completions_box_get_preferred_height (GtkWidget *widget, int *minimum, int *natural)
++{
++  PosCompletionsBox *self = POS_COMPLETIONS_BOX (widget);
++
++  if (gtk_orientable_get_orientation (GTK_ORIENTABLE (self)) == GTK_ORIENTATION_HORIZONTAL) {
++    GTK_WIDGET_CLASS (pos_completions_box_parent_class)->get_preferred_height (widget, minimum, natural);
++    return;
++  }
++
++  self->columns_width = get_view_width (widget);
++  *minimum = *natural = place_in_columns (self, self->columns_width, NULL);
++}
++
++
+ static void
+ pos_completions_box_size_allocate (GtkWidget *widget, GtkAllocation *allocation)
+ {
+@@ -49,9 +121,14 @@ pos_completions_box_size_allocate (GtkWidget *widget, GtkAllocation *allocation)
+ 
+   GTK_WIDGET_CLASS (pos_completions_box_parent_class)->size_allocate (widget, allocation);
+ 
+-  /* A plain list, e.g. in the gap of a split keyboard */
+-  if (gtk_orientable_get_orientation (GTK_ORIENTABLE (self)) == GTK_ORIENTATION_VERTICAL)
++  if (gtk_orientable_get_orientation (GTK_ORIENTABLE (self)) == GTK_ORIENTATION_VERTICAL) {
++    int width = get_view_width (widget);
++
++    place_in_columns (self, width, allocation);
++    if (width != self->columns_width)
++      gtk_widget_queue_resize (widget);
+     return;
++  }
+ 
+   all_children = gtk_container_get_children (GTK_CONTAINER (self));
+   n_children = g_list_length (all_children);
+@@ -158,6 +235,7 @@ pos_completions_box_class_init (PosCompletionsBoxClass *klass)
+ {
+   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+ 
++  widget_class->get_preferred_height = pos_completions_box_get_preferred_height;
+   widget_class->size_allocate = pos_completions_box_size_allocate;
+ 
+   signals[SELECTED] = g_signal_new ("selected",

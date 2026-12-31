@@ -2,6 +2,7 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-31 | keyboard-lower-split | 1.2 | in landscape all 19 keys for the terminal are in sight instead of 12, and six word suggestions instead of three. A layout chosen by hand stays when the phone is turned |
 | 2026-12-31 | firefox-landscape-tabs | 1.0 | first release: in landscape the tabs of Firefox are a list at the right, and the website gets 269 instead of 224 points of height; in portrait two tabs and a bit are in sight |
 | 2026-12-31 | keyboard-lower-split | 1.1 | fixed: an empty bar stayed above the keys in landscape after a field for a PIN or phone number. The number pad is as high as the letters, and split in landscape. The background is no longer visible for a moment when word suggestions are switched off or the keyboard closes; it starts to close 0.1 seconds later |
 | 2026-12-31 | phoc-rotation-fixes | 1.4 | an Android app that is chosen in the app switcher after a turn no longer lies on its side until it has drawn; the background is seen for that moment |
