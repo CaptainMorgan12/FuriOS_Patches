@@ -2,6 +2,12 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-31 | firefox-landscape-tabs | 1.0 | first release: in landscape the tabs of Firefox are a list at the right, and the website gets 269 instead of 224 points of height; in portrait two tabs and a bit are in sight |
+| 2026-12-31 | keyboard-lower-split | 1.1 | fixed: an empty bar stayed above the keys in landscape after a field for a PIN or phone number. The number pad is as high as the letters, and split in landscape. The background is no longer visible for a moment when word suggestions are switched off or the keyboard closes; it starts to close 0.1 seconds later |
+| 2026-12-31 | phoc-rotation-fixes | 1.4 | an Android app that is chosen in the app switcher after a turn no longer lies on its side until it has drawn; the background is seen for that moment |
+| 2026-12-31 | phosh-switcher-cards, phosh-home-bar-landscape | 1.5, 1.4 | cards of windows that need up to three times the usable height, such as the form for a new contact, fill their width in landscape. Fixed: a card that was swiped to but not tapped could lie on its side or upside down after a turn, since 1.4 and 1.3 |
+| 2026-12-31 | patches.sh | 2.1 | new entry 10, Firefox tabs |
+| 2026-12-31 | android-autostart-wait-for-keyboard, lean-wallpapers | | READMEs: neutral wording; the patches are unchanged |
 | 2026-12-30 | README | | animation and pictures of the app switcher recorded again with phoc-rotation-fixes 1.3 and phosh-switcher-cards 1.4; the side "before" is unchanged |
 | 2026-12-30 | patches.sh | 2.0 | nine entries instead of 15: patches that belong together are installed and removed as one, two are options below their entry. What is installed stays as it is, and the names of the folders still work. The menu shows `1 of 2` if one of two folders is missing. Fixed: `u` is shown whenever something can be updated; before, it was missing if there were only updates |
 | 2026-12-30 | phosh-rotation-fixes | | no longer in the menu: phosh-switcher-cards contains it and replaces it with the next `a` or `u` |

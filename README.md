@@ -1,6 +1,6 @@
 # FuriOS_Patches
 
-Fixes for the FuriPhone FLX1s with FuriOS. With them, Android apps rotate together with the phone, the screen turns without glitches, the keyboard leaves more room for the text, and mobile signal and Wi-Fi work reliably.
+Fixes for the FuriPhone FLX1s with FuriOS. With them, Android apps rotate together with the phone, the screen turns without glitches, the keyboard leaves more room for the text, and mobile signal and Wi-Fi work reliably. In landscape, Firefox shows more of the website.
 
 ![The app switcher while the phone is turned to landscape and back, before and after the patches, 10 times slower](media/rotation.webp)
 
@@ -19,7 +19,7 @@ The recording was made on a PC that emulates FuriOS, with the same programs as o
 
 *The on-screen keyboard in landscape. Left: FuriOS as it comes. Right: with [keyboard-lower-split](keyboard-lower-split/). All layouts, also in portrait: [pictures](keyboard-lower-split/README.md#all-layouts). Drawn on a PC with the same keyboard program.*
 
-Nine patches and two options, shown, installed and removed by a menu: [Install](#install).
+Ten patches and two options, shown, installed and removed by a menu: [Install](#install).
 
 **Unofficial, without any warranty.** FuriLabs has neither made nor checked these patches. They were tested on one FLX1s with the versions listed below. On other versions they may work too, but there is no guarantee.
 
@@ -31,21 +31,22 @@ The numbers are the same as in the menu. A patch with two folders is installed a
 
 | No. | Patch | Without it | With it | Restart |
 |---|---|---|---|---|
-| 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.3) | Panels flash and parts of the screen turn black while it rotates. Android apps flash on one side of the screen, and the phone's bars stay over them | The last picture stays until everything is redrawn. The bars are gone when the home bar is let go | Phone or shell |
-| 2 | **App switcher** ([phosh-switcher-cards](phosh-switcher-cards/) 1.4) | The screen gets stuck in the wrong direction and the rotation lock is lost. With number 3, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once and fill their card. The on-screen keyboard no longer opens behind Android apps | Phone or shell |
+| 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.4) | Panels flash and parts of the screen turn black while it rotates. Android apps flash on one side of the screen, and the phone's bars stay over them. With number 3, an Android app chosen in the app switcher after a turn lies on its side for a moment | The last picture stays until everything is redrawn. The bars are gone when the home bar is let go. Android apps come to the front upright | Phone or shell |
+| 2 | **App switcher** ([phosh-switcher-cards](phosh-switcher-cards/) 1.5) | The screen gets stuck in the wrong direction and the rotation lock is lost. With number 3, Android apps in the app switcher are stretched or lie on their side | All three fixed. Apps in the switcher are upright at once and fill their card. The on-screen keyboard no longer opens behind Android apps | Phone or shell |
 | 3 | **Android rotation** ([android-rotation](android-rotation/) 1.2 and [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0) | Android apps are cut off or fill only part of the screen when the phone is turned. Android sometimes has no internet or restarts in part, because FuriOS stops its display program after every start | Android apps fill the screen in every direction and look sharp, also apps that only allow portrait. The display program keeps running | Phone. Android has to be off during the installation |
 | 4 | **Android autostart** ([android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0) | The phone's interface can crash while the password is typed after a restart | Android waits until the typing is finished | None |
-| 5 | **Split keyboard** ([keyboard-lower-split](keyboard-lower-split/) 1.0) | In landscape, the keyboard covers more than half of the screen and hides the text field | It is lower, and split in two halves in landscape. The text field stays visible | None |
+| 5 | **Split keyboard** ([keyboard-lower-split](keyboard-lower-split/) 1.1) | In landscape, the keyboard covers more than half of the screen and hides the text field. When it closes, the background is visible for a moment | It is lower, and split in two halves in landscape, the number pad too. The text field stays visible, and no background is seen when it closes | None |
 | 6 | **Mobile signal** ([ofono2mm-signal-icon](ofono2mm-signal-icon/) 1.0 and [signal-strength-scale](signal-strength-scale/) 1.0) | The signal and "4G" icons are sometimes missing after a restart. One bar although LTE works well | The icons always appear, and the bars match the real signal | Phone |
 | 7 | **Wi-Fi** ([wifi-dhcp-broadcast](wifi-dhcp-broadcast/) 1.0 and [wifi-first-with-vpn](wifi-first-with-vpn/) 1.0) | Wi-Fi accepts the password but only connects after many tries. With a VPN on, mobile data is used although Wi-Fi is connected | It connects at the first try and is used before mobile data | Phone |
 | 8 | **Small wallpapers** ([lean-wallpapers](lean-wallpapers/) 1.0) | GNOME's wallpapers have 4096 x 4096 pixels and take up to 256 MB of memory | The same pictures in the size of the screen, about 10 MB | None |
 | 9 | **Weather landscape** ([weather-landscape](weather-landscape/) 1.0) | In landscape, the lower part of GNOME Weather is cut off and cannot be reached | The page scrolls up and down | None |
+| 10 | **Firefox tabs** ([firefox-landscape-tabs](firefox-landscape-tabs/) 1.0) | In landscape, the row of tabs takes height from the website. In portrait, only one tab is in sight | Landscape: a list at the right, 269 instead of 224 points for the website. Portrait: two tabs and a bit | Firefox |
 
 **Options, only for some phones:**
 
 | No. | Option | Without it | With it | Restart |
 |---|---|---|---|---|
-| 2b | **Higher home bar** ([phosh-home-bar-landscape](phosh-home-bar-landscape/) 1.3) | On some phones, holding the home bar in landscape does not open the keyboard | The bar is a little higher in landscape and easier to hold, the app switcher shows more. Contains number 2 | Phone or shell |
+| 2b | **Higher home bar** ([phosh-home-bar-landscape](phosh-home-bar-landscape/) 1.4) | On some phones, holding the home bar in landscape does not open the keyboard | The bar is a little higher in landscape and easier to hold, the app switcher shows more. Contains number 2 | Phone or shell |
 | 6b | **Band 71** ([ofono2mm-band-71](ofono2mm-band-71/) 1.0) | LTE band 71 (North America) is never used | It can be switched on | Phone, then `enable` |
 
 All of them are made for the FLX1s, except lean-wallpapers: it works on any Debian-based phone with GNOME or Phosh. Numbers 3 and 4 need Andromeda, the Android of FuriOS; they do not work with plain Waydroid.
@@ -122,6 +123,7 @@ For experts: if the version on the phone differs, text files are still patched a
 - **The cards in the app switcher show which app is open, not what is in it right now.** With number 2, their pictures are from an earlier moment. A tap on a card opens the app with its current content.
 - **Android is upside down in landscape after a FuriOS update?** Then the new version turns the picture itself. Set `persist.andromeda.invert_buffer_transform` to false; the README of android-rotation explains how.
 - **keyboard-lower-split needs phoc-rotation-fixes 1.2 or newer**, if that patch is installed. With 1.1 the screen can stay in landscape while the keyboard is open.
+- **Firefox tabs keeps the configuration of FuriLabs.** For the tabs in portrait, "Show focused tab only" has to be on in `about:mobile`; it is on in FuriOS from the start.
 - All other patches are independent of each other.
 
 ## Undo and FuriOS updates
@@ -130,7 +132,7 @@ For experts: if the version on the phone differs, text files are still patched a
 
 A FuriOS update can replace a patched file with its own. Nothing breaks, but the old fault returns. After an update, start the menu and enter `u`.
 
-Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-broadcast, wifi-first-with-vpn and lean-wallpapers survive updates. For signal-strength-scale, the update keeps the patched version or asks. With android-rotation, switch Android off before a FuriOS update.
+Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-broadcast, wifi-first-with-vpn and lean-wallpapers survive updates. The files of firefox-landscape-tabs belong to no package and should stay too; this was not tried. For signal-strength-scale, the update keeps the patched version or asks. With android-rotation, switch Android off before a FuriOS update.
 
 ## What was tested
 
@@ -143,12 +145,14 @@ Exceptions: android-rotation, android-autostart-wait-for-keyboard, wifi-dhcp-bro
 | Android's display program (composer) | Android image 20-20250417 | Yes | Emulated, without a real Android |
 | Andromeda | 2.0.3 (92a235f) | Yes | Files only, Android not running |
 | ofono2mm | 1.9.1 (82d43ea) | Yes | Yes, without a real modem |
-| Keyboard (phosh-osk-stevia) | 0.57.0-2 | Yes | Emulated |
+| Keyboard (phosh-osk-stevia) | 0.57.0-2 | Yes, with 1.0 and 1.1 of keyboard-lower-split | Emulated |
 | gnome-backgrounds | 51 | Yes | Yes, including two updates |
 | GNOME Weather | 50.0-3 | Yes | The layout, with stand-ins for the forecast |
+| Firefox | 151.0.4-1 | Yes | Yes, without a visible window |
+| phosh-switcher-cards | 1.5 | Only as part of phosh-home-bar-landscape 1.4, which contains the same code | Emulated |
 | Android's settings for rotation | Android 13 | Yes with 1.1 of android-rotation: apps that only allow portrait fill the width. Android apps turn in both directions with 1.2 | On a tablet with Waydroid: apps see auto-rotate as on |
-| The scripts (`patch.sh`) | all | **`install` of all except phosh-switcher-cards, phosh-rotation-fixes and weather-landscape.** `undo` of none | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
-| The menu (`patches.sh`) | 2.0 | The table, with everything installed before; installing with 1.2 (`a` and by number) | Yes, in an emulated FuriOS: nothing installed, everything installed by the version before, one of two folders installed, Android on, an older version, a damaged file, removal of every number. Not there: the state `reboot` and the question about the restart |
+| The scripts (`patch.sh`) | all | **`install` of all except phosh-switcher-cards, phosh-rotation-fixes, weather-landscape and firefox-landscape-tabs**, in earlier versions. `undo` of none | Yes, in an emulated FuriOS; lean-wallpapers with Debian's package |
+| The menu (`patches.sh`) | 2.1 | 2.0: the table, with everything installed before; 1.2: installing (`a` and by number) | Yes, in an emulated FuriOS. 2.1: update from the version before with `u`, removal, ten entries on a narrow screen. 2.0: nothing installed, everything installed by the version before, one of two folders installed, Android on, an older version, a damaged file, removal of every number. Not there: the state `reboot` and the question about the restart |
 
 On that phone most files were already in place by hand, so the scripts mainly took them over.
 
@@ -168,6 +172,7 @@ FuriPhone FLX1s, FuriOS forky, VERSION 14.0. FuriLabs' packages end in `.forky.p
 | Keyboard | phosh-osk-stevia 0.57.0-2 | [World/Phosh/stevia](https://gitlab.gnome.org/World/Phosh/stevia) |
 | ofono2mm | 1.9.1+git20261030202047 | [ofono2mm@82d43ea](https://github.com/FuriLabs/ofono2mm/commit/82d43ea) |
 | dbus-fast | python3-dbus-fast 4.3.0-1+furios0+git20260528004049 | [dbus-fast@cd9c719](https://github.com/FuriLabs/dbus-fast/commit/cd9c719) |
+| Firefox | 151.0.4-1, with mobile-config-firefox-furios | [mobile-config-firefox-furios@4ff3089](https://github.com/FuriLabs/mobile-config-firefox-furios/commit/4ff3089) |
 | GNOME Weather | 50.0-3, from Debian | [gnome-weather 50.0](https://gitlab.gnome.org/GNOME/gnome-weather/-/tree/50.0) |
 | oFono | 1.29+git8-12+git20260928214003 | [ofono@45d1d49](https://github.com/FuriLabs/ofono/commit/45d1d49) |
 | oFono binder plugin | 1.1.28-2+git20261111201117 | [ofono-binder-plugin@d89ff56](https://github.com/FuriLabs/ofono-binder-plugin/commit/d89ff56) |
