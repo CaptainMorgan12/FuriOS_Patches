@@ -17,29 +17,36 @@ Lowers the on-screen keyboard and splits it in landscape, so that the text field
 
 *Drawn on a PC with the same keyboard program. The app is a stand-in.*
 
-| Behaviour | FuriOS | With this patch | Since |
-|---|---|---|---|
-| Layouts in landscape, except emoji | Full width | Two halves. Word suggestions, clipboard button and terminal keys are in the gap | 1.0 |
-| Number pad in landscape | Full width | Digits left; ABC, delete and enter right | 1.1 |
-| The keyboard closes, or suggestions are switched off in portrait | The background is visible for a moment | Not visible. Closing starts 0.1 s later, opening is unchanged | 1.1 |
-| Terminal keys in landscape | One row above the letters | All 19 in the gap | 1.2 |
-| Word suggestions in landscape | One row above the letters | Two columns, 6 in sight. A long word takes a whole row | 1.2 |
-| Turn, after a layout was chosen by hand | The layout of the app returns | The chosen layout stays, except in number fields | 1.2 |
-| Turn with the keyboard open | It closes in GNOME Console | It stays open. A closed one stays closed | 1.3 |
+**Versions**
 
+| | FuriOS | 1.0 | 1.1 | 1.2 | 1.3 |
+|---|---|---|---|---|---|
+| Letters, numbers and signs in landscape | Full width | Split | Split | Split | Split |
+| Word suggestions in landscape | Row above the letters | In the gap, 3 in sight | 3 in sight | Two columns, 6 in sight | 6 in sight |
+| Terminal keys in landscape | Row above the letters | In the gap, 12 of 19 in sight | 12 of 19 | All 19 | All 19 |
+| Number pad in landscape | Full width | Full width | Split | Split | Split |
+| Empty bar above the keys after a PIN field | No | Yes | No | No | No |
+| Background visible while the keyboard closes | Yes | Yes | No | No | No |
+| Layout chosen by hand stays at a turn | No | No | No | Yes | Yes |
+| Open keyboard stays open at a turn in GNOME Console | No | No | No | No | Yes |
+
+- The emoji layout is lower, but not split.
+- Stevia switches word suggestions on and off by itself, depending on the text field: on in Text Editor, off in the terminal and in some search fields. The patch does not change this. The pictures show them in use.
+- A long word suggestion takes a whole row. The clipboard button is in the gap too.
+- The split number pad has the digits at the left, and ABC, delete and enter at the right.
+- Closing starts 0.1 s later than on FuriOS. Opening is unchanged.
+- The chosen layout does not stay in number fields. A closed keyboard stays closed at a turn.
 - Letters keep their size; the keys are lower or closer together.
 - Up to 20 terminal keys fit without scrolling, centred in one column (up to 4 keys), two (8), three (12) or four (20).
 - **GNOME Console loses its text cursor at a turn.** Tap the terminal once before typing; input before that is lost.
 
 ## All layouts
 
-The number above a picture is the height of the keyboard. The first two pictures show 1.0, the third the gap since 1.2. All are drawn on a PC with the same keyboard program.
+The number above a picture is the height of the keyboard. The pictures show 1.3, drawn on a PC with the same keyboard program.
 
 ![Six layouts in landscape. Left: FuriOS. Right: lower and split](../media/keyboard-landscape-all.png)
 
 ![Six layouts in portrait. Left: FuriOS. Right: about a tenth lower](../media/keyboard-portrait-all.png)
-
-![The gap in landscape. Left: 1.1 with 12 terminal keys and 3 suggestions. Right: 1.2 with 19 keys and 6 suggestions](../media/keyboard-gap.png)
 
 ![Number pad in landscape and portrait. Left: FuriOS. Right: lower, in landscape split](../media/keyboard-number-pad.png)
 
@@ -83,6 +90,7 @@ The original files come back, and the keyboard is restarted. `sh patch.sh status
 
 - "Keep physical size constant" in Mobile Settings raises the keyboard to the maximum height set here. With it off, the keyboard is lower at 200 % and small at lower scales.
 - At 150 % scale, about 28 px stay free on both sides in landscape. This is a limit of Stevia.
+- If no keyboard language is set, 1.2 and 1.3 show the terminal layout at the first opening after a start. FuriOS shows English. A language set in Settings avoids it.
 - An update of `phosh-osk-stevia` replaces the files, and the old behaviour returns. Run `status`, then `install` again.
 - The script stops at another version of the package. `--force` installs anyway, after a backup. The keyboard may then not start.
 

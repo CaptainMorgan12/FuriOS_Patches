@@ -15,9 +15,11 @@ Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the
 
 The recording was made on a PC that emulates FuriOS, with the same programs as on the phone. A stand-in replaces Android, and the apps are drawn. A real phone turns faster, and its timing can differ.
 
-![The on-screen keyboard in landscape. Left: FuriOS, the keyboard hides the text field. Right: lower and split, the text field is visible](media/keyboard-landscape.png)
+![The on-screen keyboard in landscape. Left: FuriOS, the keyboard hides the text field. Right: lower and split, the text field is visible, word suggestions in two columns](media/keyboard-landscape.png)
 
-*The on-screen keyboard in landscape. Left: FuriOS. Right: with [keyboard-lower-split](keyboard-lower-split/) 1.0. [All layouts](keyboard-lower-split/README.md#all-layouts) shows the gap since 1.2.*
+![Number pad in landscape and portrait. Left: FuriOS. Right: lower, in landscape split](media/keyboard-number-pad.png)
+
+*The on-screen keyboard with word suggestions, and the number pad for PIN fields. Left: FuriOS. Right: with [keyboard-lower-split](keyboard-lower-split/). More pictures: [All layouts](keyboard-lower-split/README.md#all-layouts).*
 
 A menu shows, installs and removes the ten patches and two options: [Install](#install).
 
