@@ -13,6 +13,7 @@ Apps in the app switcher stay upright when the phone is turned, and their pictur
 | Android apps in the app switcher after a turn | Stretched or on their side until they are used again | Upright at once, in every direction they were used in |
 | Turn with the app switcher open | The pictures change after a moment | They change at once |
 | Apps that need more height than landscape offers, for example Usage, Software and all Android apps | Bars at both sides of the card | The picture fills the card, up to three times the usable height |
+| On-screen keyboard open, for example for the search in the app switcher | The lower part of the cards is empty. It flashes when the keyboard closes | The pictures fill the cards |
 | Home bar held over an Android app | The on-screen keyboard opens unseen behind the app | It stays closed. For Linux apps it opens as before |
 | Password prompt of the keyring, field touched while the keyboard is folded | The keyboard stays folded | It opens |
 | Quick turns | The screen sometimes stays in the wrong direction | It follows the phone |
@@ -23,6 +24,7 @@ Apps in the app switcher stay upright when the phone is turned, and their pictur
 *Top: only android-rotation is installed. Bottom: with this patch and phoc-rotation-fixes as well. Recorded on a PC, 10 times slower.*
 
 - An open on-screen keyboard closes when the app switcher opens or an Android app comes to the front. It stays open on the lock screen and under a password prompt.
+- No pictures are taken while the keyboard is open. The app in front gets a new one 0.4 seconds after it has closed.
 - The cards of Android apps have no button to leave full screen. It had no effect there.
 - The app in front gets two more pictures, 1.2 and 3.2 seconds after a turn, for windows that redraw late.
 
@@ -63,6 +65,8 @@ If all is well, stop it with `sudo systemctl stop phosh-undo.timer`. Otherwise t
 - A card shows which app is open, not its present content. New pictures are taken only at certain moments, for example when the app switcher opens, when a window changes its title, or shortly after a turn.
 - If an app was never used in a direction, its card can lie on its side there.
 - The part of a window that does not fit on the screen is cut off on the card too. About 310 points are free in landscape. Usage needs 360, Software 400, and the form for a new contact about 650.
+- An app without a picture for the current direction shows only its icon until the keyboard closes, for example if it started while the keyboard was open.
+- When the keyboard closes, the app switcher stays small for a moment. Its upper part can be missing in one frame. FuriOS has both effects too.
 - A web page inside an app can be shown on the card in the size it had before the turn.
 - An Android app that needs more than 3 seconds to draw can leave a wrong card until it is used again.
 - With a hardware keyboard attached, a touch on a password field of phosh opens the on-screen keyboard too.
@@ -75,7 +79,10 @@ The versions since 1.4 ran on the phone as part of phosh-home-bar-landscape, whi
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
-| 1.6, window opens behind a password prompt or the lock screen | - | Keyboard folded: 0 of 12 (1.5: 12 of 12, FuriOS: 0 of 12) |
+| 1.7, frames in which a card has an empty part: search opened, app switcher pulled down fully and a little, two apps | - | Portrait: 0, except the frame named under Limits (1.6: 28, FuriOS: 22). Landscape, large cards: 0 (1.6: 7) |
+| 1.7, window changes its height while its picture is taken | - | The cards stay filled (1.6: the card of the other app keeps an empty part) |
+| 1.7, 31 cards after turns and a change of the scale | - | As with 1.6, 143 pictures taken (1.6: 151) |
+| 1.6, window opens behind a password prompt or the lock screen | 2026-12-31: password prompt opens the keyboard (home bar 1.5) | Keyboard folded: 0 of 12 (1.5: 12 of 12, FuriOS: 0 of 12) |
 | 1.6, password field touched, keyboard folded | - | It opens, in portrait and landscape. In portrait, it stayed folded with 1.5 and FuriOS |
 | 1.5 | 2026-12-30: app switcher (home bar 1.4) | Wrong cards after a swipe without a tap and a turn: 0 of 31 (1.4: 3 of 31) |
 | 1.4 | 2026-12-29: cards fill their width and are corrected after the keyboard was open (home bar 1.3) | Half turned cards of apps left during a turn: 0 of 12 (before: 7 of 8) |
@@ -95,9 +102,9 @@ The versions since 1.4 ran on the phone as part of phosh-home-bar-landscape, whi
 
 The test of half turned cards was made before the last change of 1.4, which only concerns the keyboard.
 
-**Not tested:** the program in this folder and the changes of 1.6 on a phone, the two changes of 1.5 one by one, the prompts for Wi-Fi and administrator rights, a hardware keyboard.
+**Not tested:** the program in this folder and the changes of 1.7 on a phone, a touch on the password field and the prompt in landscape on a phone, the prompts for Wi-Fi and administrator rights, a hardware keyboard.
 
-Most tests on the PC used the program of phosh-home-bar-landscape, with the same code. The one in this folder passed the test with the password prompt in portrait.
+Most tests on the PC used the program of phosh-home-bar-landscape, with the same code. The one in this folder passed the test of 1.7 in portrait.
 
 ## Environment
 
@@ -110,7 +117,7 @@ Most tests on the PC used the program of phosh-home-bar-landscape, with the same
 
 ## For maintainers
 
-`prebuilt/phosh` is built from this source plus ten diffs, in this order:
+`prebuilt/phosh` is built from this source plus eleven diffs, in this order:
 
 1. [`overview-refresh.patch`](patches/overview-refresh.patch): `on_toplevel_changed()` in `src/overview.c` ignores changes while the overview is open, although the first picture was taken before the app had redrawn.
 2. [`rotation-lock.patch`](patches/rotation-lock.patch): `on_lockscreen_manager_locked()` in `src/rotation-manager.c` does not reset `prelock_transform`. An old value survives an unlock with automatic rotation.
@@ -122,5 +129,6 @@ Most tests on the PC used the program of phosh-home-bar-landscape, with the same
 8. [`later-pictures.patch`](patches/later-pictures.patch) (1.4, 1.5): a picture that was taken too early is taken again.
 9. [`android-no-osk.patch`](patches/android-no-osk.patch) (1.4): no on-screen keyboard behind Android apps.
 10. [`prompt-keyboard.patch`](patches/prompt-keyboard.patch) (1.6): `fold_osk()` in `src/home.c`, added by number 8, ignored the lock screen and prompts. `src/password-entry.c` asks for the keyboard at a touch, because a text input that is enabled already does not activate the input method again.
+11. [`keyboard-pictures.patch`](patches/keyboard-pictures.patch) (1.7): `surface_fits()` in `src/activity.c`, added by number 4, compared the size of a picture with the card. The card shrinks while the keyboard is open, so whole pictures were replaced by pictures of the low window. Now the shape counts, and whether the picture is filled.
 
 Upstream phosh has the code of 1 to 3 too. These three diffs also apply to 0.59.0 and to upstream main (8aea911, 2026-12-24). [phosh-rotation-fixes](../phosh-rotation-fixes/) has the results with 0.59.0. There, `switcher-cards.patch` needs a small change in `phosh_activity_set_thumbnail()`. The others were not tried.

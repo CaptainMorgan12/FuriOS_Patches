@@ -4,6 +4,9 @@ Changes that concern only texts or pictures are not listed.
 
 | Date | Patch | Version | Change |
 |---|---|---|---|
+| 2026-12-31 | keyboard-lower-split | 1.5 | Two icons, "Keyboard original" and "Keyboard split", switch between both keyboards without typing. If one does not start, the other one does |
+| 2026-12-31 | phosh-switcher-cards | 1.7 | Fixed: with the keyboard open, the lower part of the cards was empty, and it flashed when the keyboard closed. FuriOS has this fault too |
+| 2026-12-31 | phosh-home-bar-landscape | 1.6 | Fixed: with the keyboard open, the lower part of the cards was empty, and it flashed when the keyboard closed. FuriOS has this fault too |
 | 2026-12-31 | phosh-switcher-cards | 1.6 | Fixed: since 1.4, the keyboard could fold under a password prompt or on the lock screen. A touch on the password field opens it again |
 | 2026-12-31 | phosh-home-bar-landscape | 1.5 | Fixed: since 1.3, the keyboard could fold under a password prompt or on the lock screen. A touch on the password field opens it again |
 | 2026-12-31 | keyboard-lower-split | 1.4 | Fixed: with no keyboard language set, the first opening after a start showed the terminal layout. It shows English, as on FuriOS |

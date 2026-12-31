@@ -1,0 +1,352 @@
+overview: Keep the whole picture of a card while the on-screen keyboard is open
+
+The keyboard takes room from the windows, and the search field opens it over the unfolded overview. The
+cards get smaller then, so the pictures they had counted as too large and were replaced by new ones of
+the low windows, with an empty part below. When the keyboard was gone these showed up in the large cards
+until the next ones were ready. The size of a picture is also fixed when it's asked for but the window is
+drawn a moment later: if it got its full height meanwhile it only covers a part at the top left.
+
+Judge a picture by its shape and by what it covers, not by its size: it gets scaled to the card. One that
+is cut off never replaces a whole one. Take none while the keyboard is open, and get those that were left
+out or cut off when it's gone, for all cards, not only for the one in front. A card without any whole one
+only shows its icon until then. Applies after prompt-keyboard.patch.
+
+diff --git a/src/activity.c b/src/activity.c
+--- a/src/activity.c
++++ b/src/activity.c
+@@ -74,6 +74,7 @@
+   /* One for portrait and one for landscape. Settled ones are kept until there's a newer one */
+   cairo_surface_t *surfaces[2];
+   gboolean         settled[2];
++  gboolean         hidden[2];              /* cut off, a whole one is on its way */
+ 
+   gboolean         hovering;
+   guint            remove_timeout_id;
+@@ -295,17 +296,51 @@
+ }
+ 
+ 
+-/* Whether that's about the size a new thumbnail would have. It's not if e.g. the output's scale
+- * changed or the on screen keyboard was open. Fullscreen windows have a slightly different shape. */
++/* The size of a thumbnail is fixed when it's asked for. If the window gets another one until it's
++ * drawn it only covers a part at the top left, the rest stays transparent. */
++static gboolean
++is_covered (cairo_surface_t *surface)
++{
++  const guint32 *pixels = (const guint32 *) cairo_image_surface_get_data (surface);
++  int stride = cairo_image_surface_get_stride (surface) / 4;
++  int width = cairo_image_surface_get_width (surface);
++  int height = cairo_image_surface_get_height (surface);
++  /* Not right at the edge, that's off by some pixels due to rounding */
++  int right = width - 1 - width / 16, bottom = height - 1 - height / 16;
++  gboolean has_right = FALSE, has_bottom = FALSE;
++
++  for (int y = 0; y < height && !has_right; y++)
++    has_right = pixels[y * stride + right] >> 24;
++
++  for (int x = 0; x < width && !has_bottom; x++)
++    has_bottom = pixels[bottom * stride + x] >> 24;
++
++  return has_right && has_bottom;
++}
++
++
++/* Whether that's the whole window in the shape of the card. It's not if the on screen keyboard was
++ * open. Its size doesn't matter, it gets scaled. Fullscreen windows have a slightly different shape. */
+ static gboolean
+ surface_fits (PhoshActivity *self, cairo_surface_t *surface)
+ {
+   PhoshActivityPrivate *priv = phosh_activity_get_instance_private (self);
+-  int scale = gtk_widget_get_scale_factor (GTK_WIDGET (self));
+-  double x = cairo_image_surface_get_width (surface) / (double) (scale * MAX (priv->allocation.width, 1));
+-  double y = cairo_image_surface_get_height (surface) / (double) (scale * MAX (priv->allocation.height, 1));
++  double aspect = cairo_image_surface_get_height (surface) / (double) cairo_image_surface_get_width (surface);
++
++  aspect *= priv->win_width / (double) MAX (priv->win_height, 1);
+ 
+-  return x > 0.85 && x < 1.05 && y > 0.85 && y < 1.05 * PHOSH_ACTIVITY_MAX_CROP;
++  return aspect > 0.85 && aspect < 1.05 * PHOSH_ACTIVITY_MAX_CROP && is_covered (surface);
++}
++
++
++/* Whether there's something to look at, maybe from the other orientation */
++static gboolean
++is_shown (PhoshActivity *self)
++{
++  PhoshActivityPrivate *priv = phosh_activity_get_instance_private (self);
++  gboolean landscape = is_landscape (self);
++
++  return get_surface (self) && !(priv->surfaces[landscape] && priv->hidden[landscape]);
+ }
+ 
+ 
+@@ -372,7 +407,7 @@
+   gtk_render_background (context, cairo, 0, 0, width, height);
+ 
+   /* Don't show applications behind the lock screen */
+-  if (!surface || phosh_shell_get_locked (phosh_shell_get_default ()))
++  if (!is_shown (self) || phosh_shell_get_locked (phosh_shell_get_default ()))
+     return FALSE;
+ 
+   image_width = cairo_image_surface_get_width (surface);
+@@ -865,21 +900,27 @@
+  * @self: the activity
+  * @thumbnail: the thumbnail
+  * @settled: Whether the window was in use and showed its final content for the current orientation
++ * @retry: Whether there will be another one if this one is cut off
+  *
+  * Uses a private copy of the given thumbnail. Unless it's settled it never
+- * replaces a usable one.
++ * replaces a usable one. One that is cut off never replaces a whole one.
++ *
++ * Returns: %TRUE if the thumbnail shows the whole window
+  */
+-void
+-phosh_activity_set_thumbnail (PhoshActivity *self, PhoshThumbnail *thumbnail, gboolean settled)
++gboolean
++phosh_activity_set_thumbnail (PhoshActivity  *self,
++                              PhoshThumbnail *thumbnail,
++                              gboolean        settled,
++                              gboolean        retry)
+ {
+   PhoshActivityPrivate *priv;
+   gpointer data;
+   guint width, height, stride;
+   enum wl_shm_format format;
+   cairo_surface_t *surface;
+-  gboolean has_thumbnail, landscape;
++  gboolean has_thumbnail, landscape, whole;
+ 
+-  g_return_if_fail (PHOSH_IS_ACTIVITY (self));
++  g_return_val_if_fail (PHOSH_IS_ACTIVITY (self), FALSE);
+   priv = phosh_activity_get_instance_private (self);
+ 
+   has_thumbnail = phosh_activity_get_has_thumbnail (self);
+@@ -892,48 +933,63 @@
+   phosh_convert_buffer (data, format, width, height, stride);
+ 
+   surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
+-  settled = settled && surface_fits (self, surface);
+   if (cairo_surface_status (surface) != CAIRO_STATUS_SUCCESS ||
+-      cairo_image_surface_get_stride (surface) != stride ||
+-      (!settled && phosh_activity_has_usable_thumbnail (self))) {
++      cairo_image_surface_get_stride (surface) != stride) {
+     cairo_surface_destroy (surface);
+-    return;
++    return FALSE;
+   }
+ 
+   memcpy (cairo_image_surface_get_data (surface), data, stride * height);
+   cairo_surface_mark_dirty (surface);
+ 
++  whole = surface_fits (self, surface);
++  settled = settled && whole;
++  /* Only maximized windows have the shape of the card */
++  retry = retry && (priv->maximized || priv->fullscreen);
++  if ((!settled && phosh_activity_has_usable_thumbnail (self)) ||
++      (!whole && ((retry && is_shown (self)) ||
++                  (priv->surfaces[landscape] && surface_fits (self, priv->surfaces[landscape]))))) {
++    cairo_surface_destroy (surface);
++    return whole;
++  }
++
+   g_clear_pointer (&priv->surfaces[landscape], cairo_surface_destroy);
+   priv->surfaces[landscape] = surface;
+   priv->settled[landscape] = settled;
++  priv->hidden[landscape] = !whole && retry;
+   if (!priv->settled[!landscape])
+     g_clear_pointer (&priv->surfaces[!landscape], cairo_surface_destroy);
+ 
+-  phosh_util_toggle_style_class (GTK_WIDGET (self), "phosh-empty", FALSE);
++  phosh_util_toggle_style_class (GTK_WIDGET (self), "phosh-empty", !is_shown (self));
+   gtk_widget_queue_draw (GTK_WIDGET (self));
+ 
+   if (!has_thumbnail)
+     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_HAS_THUMBNAIL]);
++
++  return whole;
+ }
+ 
+ /**
+  * phosh_activity_has_usable_thumbnail:
+  * @self: The activity
+  *
+- * Returns: %TRUE if there's a settled thumbnail for the current orientation
+- *   so there's no need for a new one. It might show old content.
++ * Returns: %TRUE if there's a settled thumbnail for the current orientation that's
++ *   large enough for the card so there's no need for a new one. It might show old content.
+  */
+ gboolean
+ phosh_activity_has_usable_thumbnail (PhoshActivity *self)
+ {
+   PhoshActivityPrivate *priv;
+   gboolean landscape;
++  int width;
+ 
+   g_return_val_if_fail (PHOSH_IS_ACTIVITY (self), FALSE);
+   priv = phosh_activity_get_instance_private (self);
+   landscape = is_landscape (self);
++  width = priv->allocation.width * gtk_widget_get_scale_factor (GTK_WIDGET (self));
+ 
+-  return priv->settled[landscape] && surface_fits (self, priv->surfaces[landscape]);
++  return priv->settled[landscape] && surface_fits (self, priv->surfaces[landscape]) &&
++         cairo_image_surface_get_width (priv->surfaces[landscape]) > 0.85 * width;
+ }
+ 
+ void
+diff --git a/src/activity.h b/src/activity.h
+--- a/src/activity.h
++++ b/src/activity.h
+@@ -21,9 +21,10 @@
+ 
+ GtkWidget  *phosh_activity_new        (const char *app_id);
+ const char *phosh_activity_get_app_id (PhoshActivity   *self);
+-void        phosh_activity_set_thumbnail (PhoshActivity *self,
++gboolean    phosh_activity_set_thumbnail (PhoshActivity *self,
+                                           PhoshThumbnail *thumbnail,
+-                                          gboolean settled);
++                                          gboolean settled,
++                                          gboolean retry);
+ gboolean    phosh_activity_has_usable_thumbnail (PhoshActivity *self);
+ void        phosh_activity_get_thumbnail_allocation (PhoshActivity *self,
+                                                      GtkAllocation *allocation);
+diff --git a/src/overview.c b/src/overview.c
+--- a/src/overview.c
++++ b/src/overview.c
+@@ -484,25 +484,38 @@
+   PhoshOverview *self = PHOSH_OVERVIEW (data);
+   PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
+ 
++  g_autoptr (GList) children = NULL;
++
+   priv->retry_id = 0;
+-  if (priv->activity && !phosh_activity_has_usable_thumbnail (priv->activity)) {
+-    request_thumbnail (self, priv->activity,
+-                       g_object_get_data (G_OBJECT (priv->activity), "toplevel"));
++  children = gtk_container_get_children (GTK_CONTAINER (priv->carousel_running_activities));
++  for (GList *l = children; l; l = l->next) {
++    if (g_object_steal_data (l->data, "retry-thumbnail"))
++      request_thumbnail (self, l->data, g_object_get_data (l->data, "toplevel"));
+   }
+ 
+   return G_SOURCE_REMOVE;
+ }
+ 
+ 
++static gboolean
++will_retry (PhoshOverview *self)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++
++  return priv->retries < RETRY_MAX ||
++         phosh_osk_manager_get_visible (phosh_shell_get_osk_manager (phosh_shell_get_default ()));
++}
++
++
+ /* While the on screen keyboard is open a window is too low for its card. The keyboard is gone soon
+  * after the overview starts to unfold but nobody tells when the window has its full height again. */
+ static void
+-retry_thumbnail (PhoshOverview *self, PhoshActivity *activity)
++retry_thumbnails (PhoshOverview *self)
+ {
+   PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
+ 
+-  if (activity != priv->activity || priv->retry_id || priv->retries >= RETRY_MAX ||
+-      phosh_activity_has_usable_thumbnail (activity))
++  if (priv->retry_id || priv->retries >= RETRY_MAX ||
++      phosh_osk_manager_get_visible (phosh_shell_get_osk_manager (phosh_shell_get_default ())))
+     return;
+ 
+   priv->retries++;
+@@ -510,23 +523,51 @@
+ }
+ 
+ 
++/* Thumbnails that were left out or cut off while it was open */
++static void
++on_osk_visible_changed (PhoshOverview *self)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++  g_autoptr (GList) children = NULL;
++
++  priv->retries = 0;
++  children = gtk_container_get_children (GTK_CONTAINER (priv->carousel_running_activities));
++  for (GList *l = children; l; l = l->next) {
++    if (g_object_get_data (l->data, "retry-thumbnail"))
++      retry_thumbnails (self);
++  }
++}
++
++
+ static void
+ on_thumbnail_ready_changed (PhoshThumbnail *thumbnail, GParamSpec *pspec, PhoshActivity *activity)
+ {
+   GtkWidget *overview;
++  PhoshOverviewPrivate *priv;
++  gboolean whole = TRUE;
+   gboolean settled = !!g_object_get_data (G_OBJECT (thumbnail), "settled");
+ 
+   g_return_if_fail (PHOSH_IS_THUMBNAIL (thumbnail));
+   g_return_if_fail (PHOSH_IS_ACTIVITY (activity));
+ 
+-  if (!phosh_shell_get_locked (phosh_shell_get_default ()))
+-    phosh_activity_set_thumbnail (activity, thumbnail, settled);
++  overview = gtk_widget_get_ancestor (GTK_WIDGET (activity), PHOSH_TYPE_OVERVIEW);
++  if (!phosh_shell_get_locked (phosh_shell_get_default ())) {
++    whole = phosh_activity_set_thumbnail (activity, thumbnail, settled,
++                                          overview && will_retry (PHOSH_OVERVIEW (overview)));
++  }
+ 
+   g_object_set_data (G_OBJECT (activity), settled ? "settled-thumbnail" : "thumbnail", NULL);
+ 
+-  overview = gtk_widget_get_ancestor (GTK_WIDGET (activity), PHOSH_TYPE_OVERVIEW);
+-  if (overview)
+-    retry_thumbnail (PHOSH_OVERVIEW (overview), activity);
++  if (!overview)
++    return;
++
++  priv = phosh_overview_get_instance_private (PHOSH_OVERVIEW (overview));
++  /* Android only draws the app in front */
++  if (activity == priv->activity ? !whole || !phosh_activity_has_usable_thumbnail (activity) :
++      !whole && !is_android (activity)) {
++    g_object_set_data (G_OBJECT (activity), "retry-thumbnail", GINT_TO_POINTER (TRUE));
++    retry_thumbnails (PHOSH_OVERVIEW (overview));
++  }
+ }
+ 
+ 
+@@ -548,6 +589,14 @@
+       (!settled && phosh_activity_has_usable_thumbnail (activity)))
+     return;
+ 
++  /* The window is too low now, get the new one when the on screen keyboard is gone */
++  if (phosh_osk_manager_get_visible (phosh_shell_get_osk_manager (phosh_shell_get_default ())) &&
++      phosh_activity_has_usable_thumbnail (activity)) {
++    if (!is_android (activity))
++      g_object_set_data (G_OBJECT (activity), "retry-thumbnail", GINT_TO_POINTER (TRUE));
++    return;
++  }
++
+   /* Any other picture is better than one of an animation. When it's left the time is up at times
+    * but the window still shows it. */
+   if (phosh_activity_get_has_thumbnail (activity) &&
+@@ -584,7 +633,9 @@
+ 
+   /* E.g. on rotation: likely too early, the app didn't redraw yet */
+   g_object_set_data (G_OBJECT (activity), "thumbnail-outdated", GINT_TO_POINTER (TRUE));
+-  request_thumbnail (self, activity, toplevel);
++  /* The card gets smaller while the on screen keyboard is open, keep the large one then */
++  if (!phosh_activity_has_usable_thumbnail (activity))
++    request_thumbnail (self, activity, toplevel);
+ }
+ 
+ 
+@@ -970,6 +1021,8 @@
+   }
+   g_signal_connect_object (shell, "notify::locked",
+                            G_CALLBACK (on_locked_changed), self, G_CONNECT_SWAPPED);
++  g_signal_connect_object (phosh_shell_get_osk_manager (shell), "notify::visible",
++                           G_CALLBACK (on_osk_visible_changed), self, G_CONNECT_SWAPPED);
+ 
+   get_running_activities (self);
+ }
