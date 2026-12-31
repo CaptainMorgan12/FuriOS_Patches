@@ -1,0 +1,324 @@
+Do not show an Android app with the content of another rotation
+
+Android only draws the app in front. One that was in the background during a rotation comes back with
+its old content, lying on its side, until Android has drawn it again. The buffer transform does not
+tell, it is kept up to date for all windows, so remember for which rotation a new buffer came. Leave
+the app out until there is one, for 1000 ms at most: the wallpaper is seen meanwhile. Applies after
+android-turn.patch.
+
+diff --git a/src/output.c b/src/output.c
+--- a/src/output.c
++++ b/src/output.c
+@@ -89,6 +89,7 @@
+ 
+   guint                  hold_id;
+   gboolean               hold_frame_done;
++  guint                  veil_id;
+ 
+   GQueue                *layer_surfaces[ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY + 1];
+ } PhocOutputPrivate;
+@@ -414,7 +415,7 @@
+       return false;
+   }
+ 
+-  if (phoc_output_has_shell_revealed (self))
++  if (phoc_output_has_shell_revealed (self) || view->hold.veiled)
+     return false;
+ 
+   if (phoc_output_has_layer (self, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY))
+@@ -560,6 +561,15 @@
+ }
+ 
+ 
++static gboolean
++view_is_android (PhocView *view)
++{
++  const char *app_id = phoc_view_get_app_id (view);
++
++  return app_id && g_str_has_prefix (app_id, "android.");
++}
++
++
+ /* The picture of an Android app is fixed to the panel: its buffer transform cancels the rotation
+  * of the output, Android rotates the content on its own. Until that's done for a new rotation the
+  * old picture would be shown upright, on one side of the output with black beside it. The client
+@@ -568,9 +578,7 @@
+ static gboolean
+ view_is_turned (PhocOutput *self, PhocView *view)
+ {
+-  const char *app_id = phoc_view_get_app_id (view);
+-
+-  if (!app_id || !g_str_has_prefix (app_id, "android.") || !view->wlr_surface)
++  if (!view_is_android (view) || !view->wlr_surface)
+     return TRUE;
+ 
+   return view->wlr_surface->current.transform ==
+@@ -660,6 +668,117 @@
+ }
+ 
+ 
++static void
++phoc_output_lift_veil (PhocOutput *self, gboolean timeout)
++{
++  PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
++
++  g_clear_handle_id (&priv->veil_id, g_source_remove);
++
++  for (GList *l = phoc_desktop_get_views (self->desktop)->head; l; l = l->next) {
++    PhocView *view = PHOC_VIEW (l->data);
++
++    if (timeout && view->hold.veiled) {
++      g_message ("View '%s' didn't draw for the rotated output in time", phoc_view_get_app_id (view));
++      view->hold.late = TRUE;
++    }
++    view->hold.veiled = FALSE;
++  }
++
++  phoc_output_damage_whole (self);
++}
++
++
++static gboolean
++on_veil_timeout (gpointer data)
++{
++  PhocOutput *self = PHOC_OUTPUT (data);
++  PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
++
++  priv->veil_id = 0;
++  phoc_output_lift_veil (self, TRUE);
++  /* See on_hold_timeout () */
++  wl_event_loop_dispatch_idle (wl_display_get_event_loop (self->wlr_output->display));
++
++  return G_SOURCE_REMOVE;
++}
++
++
++/* Whether an Android app still shows what it drew for another rotation. The transform is up to
++ * date for apps in the background as well but Android only draws the one in front. */
++static gboolean
++view_is_outdated (PhocOutput *self, PhocView *view)
++{
++  return view->hold.drawn >= 0 && view->hold.drawn != self->wlr_output->transform &&
++         view_is_turned (self, view);
++}
++
++
++static void
++phoc_output_check_veil (PhocOutput *self)
++{
++  PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
++
++  if (!priv->veil_id)
++    return;
++
++  for (GList *l = phoc_desktop_get_views (self->desktop)->head; l; l = l->next) {
++    PhocView *view = PHOC_VIEW (l->data);
++
++    if (view->hold.veiled && phoc_desktop_view_is_visible (self->desktop, view) &&
++        view_is_outdated (self, view))
++      return;
++  }
++
++  phoc_output_lift_veil (self, FALSE);
++}
++
++
++/**
++ * phoc_output_view_drawn:
++ * @self: The output
++ * @view: A view that committed a new buffer
++ *
++ * Remembers for which rotation an Android app has drawn.
++ */
++void
++phoc_output_view_drawn (PhocOutput *self, PhocView *view)
++{
++  g_assert (PHOC_IS_OUTPUT (self));
++
++  if (view_is_android (view) && view_is_turned (self, view))
++    view->hold.drawn = self->wlr_output->transform;
++}
++
++
++/**
++ * phoc_output_veil_view:
++ * @self: The output
++ * @view: A view that just got the focus
++ *
++ * An Android app that was in the background during a rotation comes back with its old content,
++ * lying on its side. Don't show it until it has drawn, for a limited time. The wallpaper is seen
++ * meanwhile, like when an app starts. The last frame can't be held here, the overview is about to
++ * fold.
++ */
++void
++phoc_output_veil_view (PhocOutput *self, PhocView *view)
++{
++  PhocOutputPrivate *priv;
++
++  g_assert (PHOC_IS_OUTPUT (self));
++  priv = phoc_output_get_instance_private (self);
++
++  if (view->hold.veiled || view->hold.late || !view_is_outdated (self, view))
++    return;
++
++  view->hold.veiled = TRUE;
++  g_clear_handle_id (&priv->veil_id, g_source_remove);
++  priv->veil_id = g_timeout_add (HOLD_TIMEOUT_MS, on_veil_timeout, self);
++  phoc_output_damage_whole (self);
++}
++
++
+ /*
+  * After a rotation layer surfaces (wallpaper, panels) and views have the size of the old
+  * orientation until their clients draw again. Showing them right away would leave a part of
+@@ -939,6 +1058,7 @@
+ 
+   clock_gettime (CLOCK_MONOTONIC, &now);
+ 
++  phoc_output_check_veil (self);
+   if (G_UNLIKELY (phoc_output_is_frame_held (self))) {
+     phoc_output_send_held_frame_done (self, &now);
+     return;
+@@ -1336,6 +1456,7 @@
+     phoc_renderer_forget_output (priv->renderer, self);
+ 
+   g_clear_handle_id (&priv->hold_id, g_source_remove);
++  g_clear_handle_id (&priv->veil_id, g_source_remove);
+ 
+   self->wlr_output->data = NULL;
+   self->wlr_output = NULL;
+diff --git a/src/output.h b/src/output.h
+--- a/src/output.h
++++ b/src/output.h
+@@ -154,6 +154,8 @@
+ gboolean    phoc_output_has_fullscreen_view (PhocOutput *self);
+ gboolean    phoc_output_has_layer (PhocOutput *self, enum zwlr_layer_shell_v1_layer layer);
+ gboolean    phoc_output_has_shell_revealed (PhocOutput *self);
++void        phoc_output_view_drawn (PhocOutput *self, PhocView *view);
++void        phoc_output_veil_view (PhocOutput *self, PhocView *view);
+ 
+ guint       phoc_output_add_frame_callback   (PhocOutput        *self,
+                                               PhocAnimatable    *animatable,
+diff --git a/src/render.c b/src/render.c
+--- a/src/render.c
++++ b/src/render.c
+@@ -1838,7 +1838,7 @@
+                             });
+ 
+   // If a view is fullscreen on this output, render it
+-  if (output->fullscreen_view != NULL) {
++  if (output->fullscreen_view != NULL && !output->fullscreen_view->hold.veiled) {
+     PhocView *view = output->fullscreen_view;
+ 
+     render_view (output, view, ctx);
+@@ -1874,7 +1874,7 @@
+     for (GList *l = phoc_desktop_get_views (desktop)->tail; l; l = l->prev) {
+       PhocView *view = PHOC_VIEW (l->data);
+ 
+-      if (phoc_desktop_view_is_visible (desktop, view))
++      if (phoc_desktop_view_is_visible (desktop, view) && !view->hold.veiled)
+         render_view (output, view, ctx);
+     }
+     // Render top layer above views
+diff --git a/src/seat.c b/src/seat.c
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -1510,6 +1510,8 @@
+ 
+   phoc_view_activate (view, true);
+   priv->has_focus = true;
++  if (phoc_view_get_output (view))
++    phoc_output_veil_view (phoc_view_get_output (view), view);
+ 
+   /* An existing keyboard grab might try to deny setting focus, so cancel it */
+   wlr_seat_keyboard_end_grab (seat->seat);
+diff --git a/src/view.c b/src/view.c
+--- a/src/view.c
++++ b/src/view.c
+@@ -1698,6 +1698,7 @@
+   priv->alpha = 1.0f;
+   priv->scale = 1.0f;
+   priv->state = PHOC_VIEW_STATE_FLOATING;
++  self->hold.drawn = -1;
+ 
+   wl_list_init (&priv->child_surfaces);
+   wl_list_init (&self->stack);
+diff --git a/src/view.h b/src/view.h
+--- a/src/view.h
++++ b/src/view.h
+@@ -75,6 +75,8 @@
+   struct {
+     gboolean waiting; // The output waits for us to resize
+     gboolean late;    // Didn't resize in time
++    gboolean veiled;  // Not shown as its content is for another rotation
++    int      drawn;   // The rotation the client last drew for, -1 if unknown
+   } hold;
+ 
+   PhocView       *parent;
+diff --git a/src/xdg-surface.c b/src/xdg-surface.c
+--- a/src/xdg-surface.c
++++ b/src/xdg-surface.c
+@@ -60,7 +60,9 @@
+   struct wl_listener set_app_id;
+   struct wl_listener set_parent;
+ 
++  struct wl_listener surface_precommit;
+   struct wl_listener surface_commit;
++  gboolean new_buffer;
+ 
+   uint32_t pending_move_resize_configure_serial;
+   uint32_t resize_configure_serial;
+@@ -312,6 +314,17 @@
+ }
+ 
+ static void
++handle_surface_precommit (struct wl_listener *listener, void *data)
++{
++  PhocXdgSurface *self = wl_container_of (listener, self, surface_precommit);
++  const struct wlr_surface_state *state = data;
++
++  /* The surface's current state only collects what was ever committed */
++  self->new_buffer = !!(state->committed & WLR_SURFACE_STATE_BUFFER);
++}
++
++
++static void
+ handle_surface_commit (struct wl_listener *listener, void *data)
+ {
+   PhocXdgSurface *self = wl_container_of (listener, self, surface_commit);
+@@ -361,11 +374,13 @@
+   }
+   self->saved_geometry = geometry;
+ 
+-  /* Might be what the output waits for, even if there's no damage */
+-  if (view->hold.waiting) {
+-    PhocOutput *output = phoc_view_get_output (view);
++  PhocOutput *output = phoc_view_get_output (view);
++  if (output) {
++    if (self->new_buffer)
++      phoc_output_view_drawn (output, view);
+ 
+-    if (output)
++    /* Might be what the output waits for, even if there's no damage */
++    if (view->hold.waiting || view->hold.veiled)
+       wlr_output_schedule_frame (output->wlr_output);
+   }
+ }
+@@ -593,6 +608,9 @@
+                                      WLR_XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN);
+ 
+   /* Register all handlers */
++  self->surface_precommit.notify = handle_surface_precommit;
++  wl_signal_add (&self->xdg_surface->surface->events.precommit, &self->surface_precommit);
++
+   self->surface_commit.notify = handle_surface_commit;
+   wl_signal_add (&self->xdg_surface->surface->events.commit, &self->surface_commit);
+ 
+@@ -636,6 +654,7 @@
+ {
+   PhocXdgSurface *self = PHOC_XDG_SURFACE(object);
+ 
++  wl_list_remove(&self->surface_precommit.link);
+   wl_list_remove(&self->surface_commit.link);
+   wl_list_remove(&self->destroy.link);
+   wl_list_remove(&self->new_popup.link);
