@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Keyboard original
+Comment=Switch to the keyboard of FuriOS
+Exec=/usr/libexec/keyboard-lower-split original
+Icon=input-keyboard-symbolic
+Terminal=false
+StartupNotify=false
+Categories=Settings;
+X-Purism-FormFactor=Workstation;Mobile;

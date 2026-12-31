@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Keyboard split
+Comment=Switch to the lower keyboard, split in landscape
+Exec=/usr/libexec/keyboard-lower-split split
+Icon=input-keyboard-symbolic
+Terminal=false
+StartupNotify=false
+Categories=Settings;
+X-Purism-FormFactor=Workstation;Mobile;

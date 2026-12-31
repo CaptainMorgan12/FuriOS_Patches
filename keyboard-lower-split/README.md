@@ -19,7 +19,7 @@ Lowers the on-screen keyboard and splits it in landscape, so that the text field
 
 **Versions**
 
-| | FuriOS | 1.0 | 1.1 | 1.2 | 1.3 | 1.4 |
+| | FuriOS | 1.0 | 1.1 | 1.2 | 1.3 | 1.4, 1.5 |
 |---|---|---|---|---|---|---|
 | Letters, numbers and signs in landscape | Full width | Split | Split | Split | Split | Split |
 | Word suggestions in landscape | Row above the letters | In the gap, 3 in sight | 3 in sight | Two columns, 6 in sight | 6 in sight | 6 in sight |
@@ -30,6 +30,7 @@ Lowers the on-screen keyboard and splits it in landscape, so that the text field
 | Layout chosen by hand stays at a turn | No | No | No | Yes | Yes | Yes |
 | Open keyboard stays open at a turn in GNOME Console | No | No | No | No | Yes | Yes |
 | English at the first opening if no language is set | Yes | Yes | Yes | No | No | Yes |
+| Icons to switch to the original and back | - | No | No | No | No | 1.5 |
 
 - The emoji layout is lower, but not split.
 - Stevia switches word suggestions on and off by itself, depending on the text field: on in Text Editor, off in the terminal and in some search fields. The patch does not change this. The pictures show them in use.
@@ -43,7 +44,7 @@ Lowers the on-screen keyboard and splits it in landscape, so that the text field
 
 ## All layouts
 
-The number above a picture is the height of the keyboard. The pictures show 1.3, drawn on a PC with the same keyboard program and a keyboard language set. 1.4 looks the same.
+The number above a picture is the height of the keyboard. The pictures show 1.3, drawn on a PC with the same keyboard program and a keyboard language set. 1.4 and 1.5 look the same.
 
 ![Six layouts in landscape. Left: FuriOS. Right: lower and split](../media/keyboard-landscape-all.png)
 
@@ -79,18 +80,34 @@ sh patch.sh install    # needs the whole folder
 
 The script restarts the keyboard. A restart of the phone is not needed. If phoc-rotation-fixes is installed, it has to be 1.2 or newer: with 1.1 the screen can stay in landscape while the keyboard is open.
 
+## Back to the original keyboard without typing
+
+Two icons in the app overview switch the keyboard. They need no password and no network.
+
+| Icon | Keyboard |
+|---|---|
+| **Keyboard original** | The one of FuriOS, saved by `install` |
+| **Keyboard split** | The one of this patch |
+
+- The choice applies to the user who tapped the icon. It stays after a restart of the phone. A notification says which keyboard is on, and the settings stay.
+- If the chosen keyboard does not start, the other one starts instead. After a restart of the phone this can take about 30 s.
+- After `undo` or an update of FuriOS, the installed keyboard starts, whatever was chosen.
+
+The second way is an external keyboard or a login over ssh, with the commands below.
+
 ## Undo
 
 ```sh
 sh patch.sh undo
 ```
 
-The original files come back, and the keyboard is restarted. `sh patch.sh status` shows whether the patch is active. If the keyboard does not appear, the commands need a login over ssh or an external keyboard.
+The original files come back, and the keyboard is restarted. `sh patch.sh status` shows whether the patch is active. If no keyboard appears, the commands need an external keyboard or a login over ssh.
 
 ## Limits
 
 - "Keep physical size constant" in Mobile Settings raises the keyboard to the maximum height set here. With it off, the keyboard is lower at 200 % and small at lower scales.
 - At 150 % scale, about 28 px stay free on both sides in landscape. This is a limit of Stevia.
+- "Keyboard original" starts Stevia, also if another on-screen keyboard was set up for Phosh.
 - An update of `phosh-osk-stevia` replaces the files, and the old behaviour returns. Run `status`, then `install` again.
 - The script stops at another version of the package. `--force` installs anyway, after a backup. The keyboard may then not start.
 
@@ -98,6 +115,7 @@ The original files come back, and the keyboard is restarted. `sh patch.sh status
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
+| 1.5 | Not tested | Both icons, tapped as a user without rights in the system: switch, restart, saved original deleted, program damaged, FuriOS update, `undo`. 27 of 27 |
 | 1.4 | Not tested | No language set, first opening, landscape and portrait: English (1.3: terminal layout). Suggestions work. Layout and open keyboard stay at a turn in GNOME Console |
 | 1.3 | 2026-12-30: an open keyboard stays open in the terminal | GNOME Console 51~rc, one turn there and back: open and closed state stay, also the chosen layout |
 | 1.3, closing | - | Closes as before: another app in front, text field left, by hand right after a turn |
@@ -111,8 +129,9 @@ The original files come back, and the keyboard is restarted. `sh patch.sh status
 - That build passed 74 of 75 of Stevia's tests. The last one needs data for Malayalam that was missing on the PC.
 - Closing was measured with a build of the same source and with apps that draw within 15 and 60 ms.
 - The chosen layout and every single terminal key were tested with builds before the final 1.2.
+- The icons were tested with systemd 262, both keyboards and a display without a window. The original keyboard looks the same with the files of this patch, in five layouts.
 
-**Not tested:** 1.4 on the phone, and the number pad and PIN fields one by one there. The 280 combinations and Stevia's tests were not repeated with 1.2 to 1.4.
+**Not tested:** 1.4 and 1.5 on the phone, and the number pad and PIN fields one by one there. The 280 combinations and Stevia's tests were not repeated with 1.2 to 1.5.
 
 ## Environment
 
@@ -135,6 +154,11 @@ The diffs apply to Stevia 0.57.0 in this order:
 6. [`terminal-keys.patch`](patches/terminal-keys.patch) (1.2) puts the terminal keys in columns of equal width. More than 20 keys scroll.
 7. [`suggestions-columns.patch`](patches/suggestions-columns.patch) (1.2) puts the suggestions in two columns and keeps their order.
 8. [`stay-open.patch`](patches/stay-open.patch) (1.3): `src/phosh-osk-stevia.c` no longer folds the keyboard if the input method gets inactive within 1.5 s after a turn and the same app is active. It folds later if another app gets active. Folding over D-Bus is not affected.
+
+The icons (1.5) are not a change of Stevia. Their files are in [`files/`](files/):
+
+- `keyboard-lower-split` is called by the icons. "Keyboard original" writes a drop-in for `mobi.phosh.OSK.service` to `~/.config/systemd/user/`; "Keyboard split" removes it. The drop-in starts the saved original, or the installed program if that is missing.
+- `keyboard-lower-split.conf` and `.service`: `OnFailure=` starts the other keyboard once if the unit fails. Nothing keeps running.
 
 Files of `height-and-split.patch`:
 

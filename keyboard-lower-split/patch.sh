@@ -8,7 +8,7 @@
 # ROOT=<folder> works on a mounted FuriOS file system instead of the running one.
 
 NAME=keyboard-lower-split
-REVISION=1.4
+REVISION=1.5
 PACKAGE=phosh-osk-stevia
 VERSION=0.57.0-2
 PATCHES=''
@@ -17,6 +17,11 @@ ITEMS='
 file prebuilt/phosh-osk-stevia /usr/bin/phosh-osk-stevia 755 45af376c9cf967cf538d70863a21f4d27fa9b981dfa18267da66940e68939e4f e17e3ff92bee4e491cd6c56496a7c0c0212773b9d3f0f4737310a6f87c34c515
 file prebuilt/mobi.phosh.osk.gschema.xml /usr/share/glib-2.0/schemas/mobi.phosh.osk.gschema.xml 644 7c0efb72c726538f9a592e133bfa4e6a184a4e438f2cc15e780da06a24f43111 60a4cff1b9cbb2539646ed459eb243c215d327085414dba54114d9af3307941a
 file prebuilt/90_keyboard-lower-split.gschema.override /usr/share/glib-2.0/schemas/90_keyboard-lower-split.gschema.override 644 absent ea6d9ccfdaeb2c80e89b7b842c3847545bed38e5637d56763377b8bac2f5917e
+file files/keyboard-lower-split /usr/libexec/keyboard-lower-split 755 absent 527ad5dea8ae3cb1255a8f7e043255a53d53a110bf78e50b69d168cfdb251914
+file files/keyboard-lower-split.service /usr/lib/systemd/user/keyboard-lower-split.service 644 absent e0ed3a2cc5b4729966559683a6c09db3c483263925c8602dc5ed9a169d8db8c6
+file files/keyboard-lower-split.conf /usr/lib/systemd/user/mobi.phosh.OSK.service.d/keyboard-lower-split.conf 644 absent 3085a72f13c22f7a99a31f4718bb3ec509e08cb3a3cbad46533e795697c0b978
+file files/keyboard-lower-split-original.desktop /usr/share/applications/keyboard-lower-split-original.desktop 644 absent f4e5ecfbd85d1a947349df342d1313f6a04607b6f766801eb7ecc16724ddc424
+file files/keyboard-lower-split.desktop /usr/share/applications/keyboard-lower-split.desktop 644 absent c47030a07582317a52822deea3075c256cf15f8cf5ad650a04aff12220db76a1
 '
 NEEDS='The keyboard of FuriOS is Stevia, package phosh-osk-stevia.' FOLDERS='' OLD_NAMES=''
 # Packaged programs of 1.0 to 1.3
@@ -46,18 +51,32 @@ my_check() {
     "$W/osk" --version >/dev/null 2>&1 || die "the packaged keyboard does not start on this system. Nothing was changed."
   fi
 }
+# The icon "Keyboard original" starts the saved original for one user, with a file in the user's own folder. This runs as root:
+# the file is only looked at here, and removed as that user
+my_user() { [ -n "$ROOT" ] || [ -z "${SUDO_USER:-}" ] || getent passwd "$SUDO_USER" | cut -d: -f6; }
+my_choice() { a=$(my_user); [ -z "$a" ] || echo "$a/.config/systemd/user/mobi.phosh.OSK.service.d/keyboard-lower-split.conf"; }
+my_run() { runuser -u "$SUDO_USER" -- env "XDG_RUNTIME_DIR=/run/user/$(id -u "$SUDO_USER")" "$@" 2>/dev/null; }
 my_active() {
   [ -z "$ROOT" ] || return 0
+  a=$(my_choice)
+  if [ -n "$a" ] && [ -f "$a" ]; then echo 'but the original keyboard replaces it until the icon "Keyboard split" is tapped'; return; fi
   p=$(pgrep -o -x phosh-osk-stevi) || { echo "no keyboard is running"; return; }
   if [ "$(sha256sum < "/proc/$p/exe" | cut -d' ' -f1)" = "$(sum /usr/bin/phosh-osk-stevia)" ]; then echo active
   else echo "active after a restart of the keyboard or the phone"; fi
 }
-my_next() {
+my_status() {
+  if [ "$patched" != 0 ] && [ -n "$had" ] && [ "$had" != "$REVISION" ]; then echo "v$had is installed. 'install' adds the new files of v$REVISION."; fi
+}
+my_next() { # <install|undo>
   "$(compiler)" "$ROOT/usr/share/glib-2.0/schemas" 2>/dev/null || warn "the settings could not be compiled. Run: sudo apt install --reinstall phosh-osk-stevia-common"
+  # The icon has to read the saved original without a password
+  if [ "$1" = install ]; then chmod 755 "${STATE%/*}" "$STATE" "$STATE/original"; chmod 644 "$STATE/manifest"; fi
   [ -z "$ROOT" ] || return 0
-  user=${SUDO_USER:-root}
-  if [ "$user" != root ] && runuser -u "$user" -- env "XDG_RUNTIME_DIR=/run/user/$(id -u "$user")" systemctl --user restart mobi.phosh.OSK.service 2>/dev/null; then
+  a=$(my_choice)
+  if [ -n "$a" ] && [ "$1" = undo ]; then my_run rm -f "$a" || :; my_run rmdir "${a%/*}" || :; fi
+  if [ -n "$a" ] && my_run systemctl --user daemon-reload && my_run systemctl --user restart mobi.phosh.OSK.service; then
     echo "The keyboard was restarted, no restart of the phone is needed."
+    if [ -f "$a" ]; then echo 'The original keyboard is still switched on. The icon "Keyboard split" ends that.'; fi
   else
     echo "Next step: restart the phone."
   fi

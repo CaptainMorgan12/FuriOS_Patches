@@ -1,0 +1,75 @@
+#!/bin/sh
+# Switches between the split keyboard and the original one, for this user only. Needs no password and no network.
+# Called by the two icons (original, split), by systemd to start the original (start) and if a keyboard does not start (failed).
+set -u
+UNIT=mobi.phosh.OSK.service
+PROGRAM=/usr/bin/phosh-osk-stevia
+STATE=/var/lib/furios-patches/keyboard-lower-split
+CHOICE=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT.d/keyboard-lower-split.conf
+
+sum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
+furios() { # true if the installed program is the one of the FuriOS package, for example after an update
+  grep -qxF "$(md5sum "$PROGRAM" 2>/dev/null | cut -d' ' -f1)  ${PROGRAM#/}" /var/lib/dpkg/info/phosh-osk-stevia.md5sums 2>/dev/null
+}
+saved() { # the saved original, if it is intact and needed
+  if furios; then return 1; fi
+  a=$(awk -v p="$PROGRAM" '$3 == p { print $1 }' "$STATE/manifest" 2>/dev/null)
+  f=$STATE/original/${PROGRAM##*/}.$(echo "$a" | cut -c1-12)
+  [ -x "$f" ] && [ "$(sum "$f")" = "$a" ] && echo "$f"
+}
+say() {
+  echo "$1"
+  gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+    --method org.freedesktop.Notifications.Notify Keyboard 0 input-keyboard-symbolic Keyboard "$1" '[]' '{}' 6000 >/dev/null 2>&1 || :
+}
+choose() { # <original|split>
+  if [ "$1" = split ]; then rm -f "$CHOICE"; rmdir "${CHOICE%/*}" 2>/dev/null
+  else
+    mkdir -p "${CHOICE%/*}" && cat > "$CHOICE.new" <<'CONF' && mv -f "$CHOICE.new" "$CHOICE" || return 1
+# Written by the icon "Keyboard original". The icon "Keyboard split" removes it.
+[Service]
+ExecStart=
+ExecStart=/bin/sh -c '[ ! -x /usr/libexec/keyboard-lower-split ] || exec /usr/libexec/keyboard-lower-split start; exec /usr/bin/phosh-osk-stevia --allow-replacement'
+CONF
+  fi
+  systemctl --user daemon-reload
+  systemctl --user reset-failed "$UNIT" 2>/dev/null
+  timeout 20 systemctl --user restart "$UNIT" || return 1
+  sleep 2
+  systemctl --user -q is-active "$UNIT"
+}
+
+case ${1:-} in
+start)
+  if f=$(saved); then exec "$f" --allow-replacement; fi
+  exec "$PROGRAM" --allow-replacement ;;
+original|split)
+  exec 9> "$XDG_RUNTIME_DIR/keyboard-lower-split.lock"
+  flock -n 9 || exit 0 ;;
+failed) # by OnFailure=. systemd starts a keyboard that crashed again by itself, so look first
+  sleep 10
+  if systemctl --user -q is-active "$UNIT"; then exit 0; fi
+  a=$XDG_RUNTIME_DIR/keyboard-lower-split.failed
+  if [ -n "$(find "$a" -mmin -2 2>/dev/null)" ]; then exit 1; fi # neither of them starts
+  touch "$a" ;;
+*) echo "usage: keyboard-lower-split original|split"; exit 2 ;;
+esac
+
+other() { # <split|original> <name of the one that failed>: the other keyboard, so that there is always one
+  if { [ "$1" = split ] || saved >/dev/null; } && choose "$1"; then say "The $2 keyboard did not start. The $1 keyboard is on."
+  else say "No keyboard starts. Restart the phone."; fi
+  exit 1
+}
+case $1 in
+original)
+  if furios; then say "The original keyboard is installed, it needs no switch."; exit 0; fi
+  if ! saved >/dev/null; then say "The saved original is missing or damaged. Nothing was changed."; exit 1; fi
+  choose original || other split original
+  say "The original keyboard is on." ;;
+split)
+  choose split || other original split
+  if furios; then say "The split keyboard is not installed any more. The original keyboard is on."
+  else say "The split keyboard is on."; fi ;;
+failed)
+  if [ -e "$CHOICE" ]; then other split original; else other original split; fi ;;
+esac

@@ -1,0 +1,6 @@
+[Unit]
+Description=Start the other keyboard if the chosen one does not start (keyboard-lower-split)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/keyboard-lower-split failed
