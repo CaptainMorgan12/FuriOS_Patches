@@ -1,0 +1,110 @@
+osk: Change the height together with the picture
+
+When a bar above the keys goes away, e.g. by switching word completion off, the new height took
+effect one or more frames before the picture that belongs to it. The old picture was drawn too low
+with the last row cut off, and the background was visible where the bar had been.
+
+Give the room to the application first, then commit the new height with the matching picture.
+
+diff --git a/src/pos-input-surface.c b/src/pos-input-surface.c
+index babca8f..efde53e 100644
+--- a/src/pos-input-surface.c
++++ b/src/pos-input-surface.c
+@@ -46,6 +46,9 @@
+ 
+ #define MIN_Y_VELOCITY 1000
+ 
++/* Time for the application to use the room of a bar that went away */
++#define SHRINK_DELAY_MS 100
++
+ #define BS_KEY_REPEAT_DELAY 700
+ #define BS_KEY_REPEAT_INTERVAL_CHAR 50
+ #define BS_KEY_REPEAT_INTERVAL_WORD 150
+@@ -168,6 +171,13 @@ struct _PosInputSurface {
+   /* emission hook for clicks */
+   gulong                      clicked_id;
+ 
++  /* Getting smaller when a bar goes away */
++  struct {
++    guint                     id;
++    guint                     min_height;
++    gboolean                  now;
++  } shrink;
++
+   /* Backspace handling */
+   guint                       bs_repeat_id;
+   PosBackspaceMode            bs_mode;
+@@ -1739,6 +1749,7 @@ pos_input_surface_finalize (GObject *object)
+ 
+   g_clear_handle_id (&self->animation.id, g_source_remove);
+   g_clear_handle_id (&self->bs_repeat_id, g_source_remove);
++  g_clear_handle_id (&self->shrink.id, g_source_remove);
+ 
+   g_clear_object (&self->logind_session);
+   g_clear_object (&self->keyboard_driver);
+@@ -1872,27 +1883,62 @@ pos_input_surface_action_map_iface_init (GActionMapInterface *iface)
+ }
+ 
+ 
++static gboolean
++on_shrink_timeout (gpointer data)
++{
++  PosInputSurface *self = POS_INPUT_SURFACE (data);
++
++  self->shrink.id = 0;
++  self->shrink.now = TRUE;
++  gtk_container_check_resize (GTK_CONTAINER (self));
++  self->shrink.now = FALSE;
++
++  return G_SOURCE_REMOVE;
++}
++
++
+ static void
+ pos_input_surface_check_resize (GtkContainer *container)
+ {
+   PosInputSurface *self = POS_INPUT_SURFACE (container);
+   GtkRequisition min;
+-  int height;
++  gboolean same_layout;
++  int width, height;
+ 
+   g_return_if_fail (GTK_IS_CONTAINER (container));
+ 
+   gtk_widget_get_preferred_size (GTK_WIDGET (self), &min, NULL);
+-  g_object_get (self, "height", &height, NULL);
++  g_object_get (self, "height", &height, "configured-width", &width, NULL);
+ 
+   min.height = MAX (min.height, self->min_height);
+ 
+-  if (gtk_widget_get_mapped (GTK_WIDGET (self)) && min.height != height) {
++  /* Only a bar came or went, neither the output nor the settings changed */
++  same_layout = self->shrink.min_height == self->min_height && width > 0;
++
++  if (gtk_widget_get_mapped (GTK_WIDGET (self)) && min.height < height && same_layout &&
++      self->animation.progress >= 1.0 && !self->shrink.now) {
++    /* Give the room to the application first and get smaller once it had time to use it,
++     * otherwise the background is visible in between */
++    phosh_layer_surface_set_exclusive_zone (PHOSH_LAYER_SURFACE (self), min.height);
++    if (!self->shrink.id)
++      self->shrink.id = g_timeout_add (SHRINK_DELAY_MS, on_shrink_timeout, self);
++  } else if (gtk_widget_get_mapped (GTK_WIDGET (self)) && (min.height != height || self->shrink.id)) {
++    g_clear_handle_id (&self->shrink.id, g_source_remove);
++
+     phosh_layer_surface_set_size (PHOSH_LAYER_SURFACE (self), -1, min.height);
+     /* Don't interfere with animation */
+     if (self->animation.progress >= 1.0)
+       phosh_layer_surface_set_exclusive_zone (PHOSH_LAYER_SURFACE (self), min.height);
++
++    /* Commit the new height together with the picture that belongs to it. Otherwise the old
++     * picture is off by the difference until the next frame. */
++    if (same_layout)
++      gtk_window_resize (GTK_WINDOW (self), width, min.height);
+   }
+ 
++  if (!self->shrink.id)
++    self->shrink.min_height = self->min_height;
++
+   /* Ensure unfold animation starts from the screen bottom */
+   if (G_APPROX_VALUE (self->animation.progress, 0.0, DBL_EPSILON))
+     phosh_layer_surface_set_margins (PHOSH_LAYER_SURFACE (self), 0, 0, -min.height, 0);

@@ -1,0 +1,82 @@
+osk: Fold once the application uses the room behind the keyboard
+
+The exclusive zone went away and the slide started at the same time. Applications need at least one
+frame for their new size, so the background was visible above the keyboard at the first step. Wait
+100ms between the two. Unfolding starts right away as before.
+
+Also use the requested height for the exclusive zone after unfolding. The configured one can still
+be the height before a change, then the background stayed visible after switching text fields.
+
+diff --git a/src/pos-input-surface.c b/src/pos-input-surface.c
+index efde53e..be99d08 100644
+--- a/src/pos-input-surface.c
++++ b/src/pos-input-surface.c
+@@ -46,8 +46,9 @@
+ 
+ #define MIN_Y_VELOCITY 1000
+ 
+-/* Time for the application to use the room of a bar that went away */
+-#define SHRINK_DELAY_MS 100
++/* Time for the application to draw where the keyboard goes away, before it does. Ordinary ones
++ * need one or two frames, 100ms is enough for one that takes 60ms. */
++#define APP_RESIZE_MS 100
+ 
+ #define BS_KEY_REPEAT_DELAY 700
+ #define BS_KEY_REPEAT_INTERVAL_CHAR 50
+@@ -94,6 +95,7 @@ typedef struct {
+   gboolean show;
+   double   progress;
+   gint64   last_frame;
++  gint64   fold_start;
+   guint    id;
+ } PosInputSurfaceAnimation;
+ 
+@@ -1103,8 +1105,11 @@ pos_input_surface_move (PosInputSurface *self)
+   phosh_layer_surface_set_margins (PHOSH_LAYER_SURFACE (self), 0, 0, margin, 0);
+ 
+   if (self->animation.progress >= 1.0 && self->animation.show) {
+-    /* On unfold adjust the exclusive zone at the very end to avoid flickering */
+-    phosh_layer_surface_set_exclusive_zone (PHOSH_LAYER_SURFACE (self), height);
++    /* On unfold adjust the exclusive zone at the very end to avoid flickering. The configured
++     * height can still be the one before a change, then the background would stay visible. */
++    g_object_get (self, "height", &height, NULL);
++    if (!self->shrink.id)
++      phosh_layer_surface_set_exclusive_zone (PHOSH_LAYER_SURFACE (self), height);
+   } else if (self->animation.progress <= 0.0 && !self->animation.show) {
+     /* On fold adjust the exclusive zone at the start to avoid flickering */
+     phosh_layer_surface_set_exclusive_zone (PHOSH_LAYER_SURFACE (self), 0);
+@@ -1138,6 +1143,17 @@ animate_cb (GtkWidget     *widget,
+   if (self->animation.last_frame < 0)
+     time = 0;
+ 
++  /* Fold once the application uses the room behind the keyboard. The exclusive zone is already
++   * gone, starting right away would show the background for a moment. */
++  if (!self->animation.show && self->animation.progress <= 0.0) {
++    gint64 now = gdk_frame_clock_get_frame_time (frame_clock);
++
++    if (self->animation.fold_start < 0)
++      self->animation.fold_start = now;
++    if (now - self->animation.fold_start < APP_RESIZE_MS * 1000)
++      time = 0;
++  }
++
+   self->animation.progress += 0.06666 * time / 16666.00;
+   self->animation.last_frame = gdk_frame_clock_get_frame_time (frame_clock);
+ 
+@@ -1921,7 +1937,7 @@ pos_input_surface_check_resize (GtkContainer *container)
+      * otherwise the background is visible in between */
+     phosh_layer_surface_set_exclusive_zone (PHOSH_LAYER_SURFACE (self), min.height);
+     if (!self->shrink.id)
+-      self->shrink.id = g_timeout_add (SHRINK_DELAY_MS, on_shrink_timeout, self);
++      self->shrink.id = g_timeout_add (APP_RESIZE_MS, on_shrink_timeout, self);
+   } else if (gtk_widget_get_mapped (GTK_WIDGET (self)) && (min.height != height || self->shrink.id)) {
+     g_clear_handle_id (&self->shrink.id, g_source_remove);
+ 
+@@ -2544,6 +2560,7 @@ pos_input_surface_set_visible (PosInputSurface *self, gboolean visible)
+ 
+   self->animation.show = visible;
+   self->animation.last_frame = -1;
++  self->animation.fold_start = -1;
+   self->animation.progress =
+     reverse_ease_out_cubic (1.0 - hdy_ease_out_cubic (self->animation.progress));
+ 

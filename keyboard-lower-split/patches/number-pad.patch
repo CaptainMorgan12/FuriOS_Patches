@@ -1,0 +1,263 @@
+osk: Give the keypad the format of the letters
+
+The deck is as high as its highest page, also while another one is shown. Once a PIN or phone field
+switched the letters on, the keypad needs 196px. With a height limit the keys in landscape have less,
+so an empty bar stayed above every layout. Only count the keypad while it's shown.
+
+Use the row height, the gaps and the split of the letters for the keypad too, so the keyboard keeps
+its height when changing between text and number fields. When split, delete and return are where they
+are with the letters. In low rows the letters are beside the digits instead of below them.
+
+diff --git a/src/pos-input-surface.c b/src/pos-input-surface.c
+index ad6e39e..babca8f 100644
+--- a/src/pos-input-surface.c
++++ b/src/pos-input-surface.c
+@@ -1035,6 +1035,9 @@ on_visible_child_changed (PosInputSurface *self)
+ 
+   child = hdy_deck_get_visible_child (self->deck);
+ 
++  /* The deck is as high as its highest page, so the keypad must only count while it's shown */
++  gtk_widget_set_visible (self->keypad, child == self->keypad);
++
+   pos_input_surface_toggle_shortcuts_bar (self);
+ 
+   if (!POS_IS_OSK_WIDGET (child)) {
+@@ -1340,6 +1343,13 @@ update_osk_key_height (PosInputSurface *self, PosOskWidget *osk_widget)
+ }
+ 
+ 
++static void
++update_keypad_format (PosInputSurface *self)
++{
++  pos_keypad_set_format (POS_KEYPAD (self->keypad), self->min_height / POS_KEYPAD_ROWS, self->split);
++}
++
++
+ static void
+ pos_input_surface_set_split (PosInputSurface *self, double split)
+ {
+@@ -1350,6 +1360,7 @@ pos_input_surface_set_split (PosInputSurface *self, double split)
+   for (int i = 0; i < self->osks->len; i++)
+     pos_osk_widget_set_split (g_ptr_array_index (self->osks, i), self->split);
+   pos_osk_widget_set_split (POS_OSK_WIDGET (self->osk_terminal), self->split);
++  update_keypad_format (self);
+   update_bar_place (self);
+ 
+   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SPLIT]);
+@@ -1372,6 +1383,7 @@ pos_input_surface_set_min_height (PosInputSurface *self, guint min_height)
+   }
+   update_osk_key_height (self, POS_OSK_WIDGET (self->osk_terminal));
+ 
++  update_keypad_format (self);
+   update_bar_place (self);
+ 
+   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_MIN_HEIGHT]);
+@@ -1551,6 +1563,9 @@ select_layout_by_im_purpose (PosInputSurface *self)
+              purpose);
+   }
+ 
++  if (widget == self->keypad)
++    gtk_widget_set_visible (widget, TRUE);
++
+   hdy_deck_set_visible_child (self->deck, widget);
+ }
+ 
+diff --git a/src/pos-keypad-button.c b/src/pos-keypad-button.c
+index a8c273e..6f228ef 100644
+--- a/src/pos-keypad-button.c
++++ b/src/pos-keypad-button.c
+@@ -227,3 +227,24 @@ pos_keypad_button_show_symbols (PosKeypadButton *self, gboolean visible)
+     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SHOW_SYMBOLS]);
+   }
+ }
++
++/**
++ * pos_keypad_button_set_letters_beside:
++ * @self: a #PosKeypadButton
++ * @beside: whether the letters should be beside the digit instead of below it
++ *
++ * Beside the digit the letters don't need any height.
++ */
++void
++pos_keypad_button_set_letters_beside (PosKeypadButton *self, gboolean beside)
++{
++  GtkWidget *box;
++
++  g_return_if_fail (POS_IS_KEYPAD_BUTTON (self));
++
++  box = gtk_widget_get_parent (GTK_WIDGET (self->label));
++  gtk_orientable_set_orientation (GTK_ORIENTABLE (box),
++                                  beside ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL);
++  gtk_box_set_spacing (GTK_BOX (box), beside ? 6 : 0);
++  gtk_widget_set_halign (box, beside ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);
++}
+diff --git a/src/pos-keypad-button.h b/src/pos-keypad-button.h
+index 556b443..67ca8bb 100644
+--- a/src/pos-keypad-button.h
++++ b/src/pos-keypad-button.h
+@@ -27,5 +27,7 @@ gchar        pos_keypad_button_get_digit             (PosKeypadButton *self);
+ const gchar *pos_keypad_button_get_symbols           (PosKeypadButton *self);
+ void         pos_keypad_button_show_symbols          (PosKeypadButton *self,
+                                                       gboolean         visible);
++void         pos_keypad_button_set_letters_beside    (PosKeypadButton *self,
++                                                      gboolean         beside);
+ 
+ G_END_DECLS
+diff --git a/src/pos-keypad.c b/src/pos-keypad.c
+index 73d3ecc..144c9df 100644
+--- a/src/pos-keypad.c
++++ b/src/pos-keypad.c
+@@ -15,6 +15,7 @@
+ #include <gtk/gtk.h>
+ 
+ #include <locale.h>
++#include <math.h>
+ 
+ /* Ease 3to4 migration */
+ #define gtk_grid_remove(x,y) gtk_container_remove (GTK_CONTAINER (x), y)
+@@ -34,6 +35,9 @@ enum {
+ };
+ static GParamSpec *props[PROP_LAST_PROP];
+ 
++/* Row height needed for a digit with the letters below it, in logical pixels */
++#define MIN_HEIGHT_LETTERS_BELOW 46
++
+ enum {
+   KEY,
+   DONE,
+@@ -54,6 +58,7 @@ struct _PosKeypad {
+   gboolean    letters_visible;
+   gboolean    decimal_separator_visible;
+   char       *decimal_separator;
++  double      split;
+ };
+ G_DEFINE_TYPE (PosKeypad, pos_keypad, GTK_TYPE_BIN)
+ 
+@@ -200,6 +205,39 @@ pos_keypad_finalize (GObject *object)
+   G_OBJECT_CLASS (pos_keypad_parent_class)->finalize (object);
+ }
+ 
++/* Split like the letters: the digits as wide as their five keys on the left side, the other
++ * keys at the right edge where delete and return are, two keys wide like return */
++static void
++pos_keypad_size_allocate (GtkWidget *widget, GdkRectangle *allocation)
++{
++  PosKeypad *self = POS_KEYPAD (widget);
++  double key_width = (1.0 - self->split) * allocation->width / 10;
++  g_autoptr (GList) children = NULL;
++
++  GTK_WIDGET_CLASS (pos_keypad_parent_class)->size_allocate (widget, allocation);
++
++  if (self->split <= 0.0)
++    return;
++
++  children = gtk_container_get_children (GTK_CONTAINER (self->grid));
++  for (GList *l = children; l; l = l->next) {
++    GtkAllocation box;
++    int column;
++
++    gtk_container_child_get (GTK_CONTAINER (self->grid), l->data, "left-attach", &column, NULL);
++    gtk_widget_get_allocation (l->data, &box);
++    if (column < 3) {
++      box.x = allocation->x + round (column * 5 * key_width / 3);
++      box.width = allocation->x + round ((column + 1) * 5 * key_width / 3) - box.x;
++    } else {
++      box.width = round (2 * key_width);
++      box.x = allocation->x + allocation->width - box.width;
++    }
++    gtk_widget_size_allocate (l->data, &box);
++  }
++}
++
++
+ static void
+ pos_keypad_class_init (PosKeypadClass *klass)
+ {
+@@ -305,6 +343,8 @@ pos_keypad_class_init (PosKeypadClass *klass)
+   gtk_widget_class_bind_template_callback (widget_class, on_hash_clicked);
+   gtk_widget_class_bind_template_callback (widget_class, on_zero_long_pressed);
+ 
++  widget_class->size_allocate = pos_keypad_size_allocate;
++
+   gtk_widget_class_set_css_name (widget_class, "pos-keypad");
+ }
+ 
+@@ -554,3 +594,30 @@ pos_keypad_get_end_action (PosKeypad *self)
+ 
+   return gtk_grid_get_child_at (self->grid, 2, 3);
+ }
++
++
++/**
++ * pos_keypad_set_format:
++ * @self: a #PosKeypad
++ * @row_height: Height of a row in pixels
++ * @split: Width of the gap as fraction of the widget's width, 0.0 for none
++ *
++ * Use the same format as the letters. In low rows the letters are beside the digits.
++ */
++void
++pos_keypad_set_format (PosKeypad *self, guint row_height, double split)
++{
++  g_autoptr (GList) children = NULL;
++
++  g_return_if_fail (POS_IS_KEYPAD (self));
++
++  self->split = split;
++
++  children = gtk_container_get_children (GTK_CONTAINER (self->grid));
++  for (GList *l = children; l; l = l->next) {
++    if (POS_IS_KEYPAD_BUTTON (l->data))
++      pos_keypad_button_set_letters_beside (l->data, row_height < MIN_HEIGHT_LETTERS_BELOW);
++  }
++
++  gtk_widget_queue_resize (GTK_WIDGET (self));
++}
+diff --git a/src/pos-keypad.h b/src/pos-keypad.h
+index 4c0b2dd..96662c9 100644
+--- a/src/pos-keypad.h
++++ b/src/pos-keypad.h
+@@ -11,6 +11,7 @@
+ G_BEGIN_DECLS
+ 
+ #define POS_TYPE_KEYPAD (pos_keypad_get_type ())
++#define POS_KEYPAD_ROWS 4
+ 
+ G_DECLARE_FINAL_TYPE (PosKeypad, pos_keypad, POS, KEYPAD, GtkBin)
+ 
+@@ -25,6 +26,7 @@ void       pos_keypad_set_start_action (PosKeypad *self, GtkWidget *start_action
+ GtkWidget *pos_keypad_get_start_action (PosKeypad *self);
+ void       pos_keypad_set_end_action (PosKeypad *self, GtkWidget *end_action);
+ GtkWidget *pos_keypad_get_end_action (PosKeypad *self);
++void       pos_keypad_set_format (PosKeypad *self, guint row_height, double split);
+ 
+ 
+ G_END_DECLS
+diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
+index 2a28035..b17c712 100644
+--- a/src/stylesheet/common.css
++++ b/src/stylesheet/common.css
+@@ -234,7 +234,9 @@ pos-keypad button {
+   color: @pos_key_fg_color;
+   background: @pos_key_bg_color;
+   border: 0px;
+-  margin: 1px;
++  border-radius: 6px;
++  margin: 2px;
++  padding: 0;
+ }
+ 
+ pos-keypad button:active {
+diff --git a/src/ui/input-surface.ui b/src/ui/input-surface.ui
+index 150a2b2..b32b027 100644
+--- a/src/ui/input-surface.ui
++++ b/src/ui/input-surface.ui
+@@ -64,7 +64,7 @@
+                 </child>
+                 <child>
+                   <object class="PosKeypad" id="keypad">
+-                    <property name="visible">1</property>
++                    <property name="visible">0</property>
+                     <signal name="done" handler="on_keypad_done" object="PosInputSurface" swapped="yes"/>
+                     <signal name="key" handler="on_keypad_key_symbol" object="PosInputSurface" swapped="yes"/>
+                   </object>
