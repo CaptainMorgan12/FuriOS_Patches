@@ -6,7 +6,7 @@ emoji picked by the user in a terminal became the terminal layout again. Don't s
 fold came with the turn. Folding for other reasons is unchanged.
 
 diff --git a/src/pos-input-surface.c b/src/pos-input-surface.c
-index be99d08..b781705 100644
+index be99d08..58dd6e0 100644
 --- a/src/pos-input-surface.c
 +++ b/src/pos-input-surface.c
 @@ -50,6 +50,9 @@
@@ -19,16 +19,17 @@ index be99d08..b781705 100644
  #define BS_KEY_REPEAT_DELAY 700
  #define BS_KEY_REPEAT_INTERVAL_CHAR 50
  #define BS_KEY_REPEAT_INTERVAL_WORD 150
-@@ -186,6 +189,8 @@ struct _PosInputSurface {
+@@ -186,6 +189,9 @@ struct _PosInputSurface {
    char                       *surround_before;
    /* layout-override */
    gboolean                    layout_overriden;
 +  /* When the width changed the last time */
 +  gint64                      turned;
++  gboolean                    has_width;
  };
  
  
-@@ -1165,7 +1170,9 @@ animate_cb (GtkWidget     *widget,
+@@ -1165,7 +1171,9 @@ animate_cb (GtkWidget     *widget,
    pos_input_surface_move (self);
  
    if (finished) {
@@ -39,21 +40,24 @@ index be99d08..b781705 100644
        select_layout_by_im_purpose (self);
      return G_SOURCE_REMOVE;
    }
-@@ -2438,6 +2445,13 @@ static GActionEntry entries[] =
+@@ -2438,6 +2446,16 @@ static GActionEntry entries[] =
  };
  
  
 +static void
 +on_configured_width_changed (PosInputSurface *self)
 +{
-+  self->turned = g_get_monotonic_time ();
++  /* The first width isn't a turn */
++  if (self->has_width)
++    self->turned = g_get_monotonic_time ();
++  self->has_width = TRUE;
 +}
 +
 +
  static void
  pos_input_surface_init (PosInputSurface *self)
  {
-@@ -2461,6 +2475,8 @@ pos_input_surface_init (PosInputSurface *self)
+@@ -2461,6 +2479,8 @@ pos_input_surface_init (PosInputSurface *self)
    completion_action = g_property_action_new ("word-completion", self, "completion-enabled");
    g_action_map_add_action (G_ACTION_MAP (self), G_ACTION (completion_action));
  

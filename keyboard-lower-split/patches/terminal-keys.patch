@@ -7,10 +7,10 @@ first line above the key, labels that are still too wide get smaller. With more 
 bar scrolls by whole columns. Above the keys nothing changes.
 
 diff --git a/src/pos-input-surface.c b/src/pos-input-surface.c
-index b781705..96ace18 100644
+index 58dd6e0..78499ba 100644
 --- a/src/pos-input-surface.c
 +++ b/src/pos-input-surface.c
-@@ -1325,7 +1325,13 @@ on_get_bar_position (GtkOverlay *overlay, GtkWidget *child, GdkRectangle *alloca
+@@ -1326,7 +1326,13 @@ on_get_bar_position (GtkOverlay *overlay, GtkWidget *child, GdkRectangle *alloca
  {
    GtkWidget *osk = hdy_deck_get_visible_child (self->deck);
  
@@ -25,7 +25,7 @@ index b781705..96ace18 100644
  }
  
  
-@@ -1359,6 +1365,8 @@ update_bar_place (PosInputSurface *self)
+@@ -1360,6 +1366,8 @@ update_bar_place (PosInputSurface *self)
    gboolean in_gap = self->split > 0.0 && POS_IS_OSK_WIDGET (hdy_deck_get_visible_child (self->deck));
  
    place_bar (self, GTK_WIDGET (self->shortcuts_bar), in_gap);

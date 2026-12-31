@@ -19,16 +19,17 @@ Lowers the on-screen keyboard and splits it in landscape, so that the text field
 
 **Versions**
 
-| | FuriOS | 1.0 | 1.1 | 1.2 | 1.3 |
-|---|---|---|---|---|---|
-| Letters, numbers and signs in landscape | Full width | Split | Split | Split | Split |
-| Word suggestions in landscape | Row above the letters | In the gap, 3 in sight | 3 in sight | Two columns, 6 in sight | 6 in sight |
-| Terminal keys in landscape | Row above the letters | In the gap, 12 of 19 in sight | 12 of 19 | All 19 | All 19 |
-| Number pad in landscape | Full width | Full width | Split | Split | Split |
-| Empty bar above the keys after a PIN field | No | Yes | No | No | No |
-| Background visible while the keyboard closes | Yes | Yes | No | No | No |
-| Layout chosen by hand stays at a turn | No | No | No | Yes | Yes |
-| Open keyboard stays open at a turn in GNOME Console | No | No | No | No | Yes |
+| | FuriOS | 1.0 | 1.1 | 1.2 | 1.3 | 1.4 |
+|---|---|---|---|---|---|---|
+| Letters, numbers and signs in landscape | Full width | Split | Split | Split | Split | Split |
+| Word suggestions in landscape | Row above the letters | In the gap, 3 in sight | 3 in sight | Two columns, 6 in sight | 6 in sight | 6 in sight |
+| Terminal keys in landscape | Row above the letters | In the gap, 12 of 19 in sight | 12 of 19 | All 19 | All 19 | All 19 |
+| Number pad in landscape | Full width | Full width | Split | Split | Split | Split |
+| Empty bar above the keys after a PIN field | No | Yes | No | No | No | No |
+| Background visible while the keyboard closes | Yes | Yes | No | No | No | No |
+| Layout chosen by hand stays at a turn | No | No | No | Yes | Yes | Yes |
+| Open keyboard stays open at a turn in GNOME Console | No | No | No | No | Yes | Yes |
+| English at the first opening if no language is set | Yes | Yes | Yes | No | No | Yes |
 
 - The emoji layout is lower, but not split.
 - Stevia switches word suggestions on and off by itself, depending on the text field: on in Text Editor, off in the terminal and in some search fields. The patch does not change this. The pictures show them in use.
@@ -42,7 +43,7 @@ Lowers the on-screen keyboard and splits it in landscape, so that the text field
 
 ## All layouts
 
-The number above a picture is the height of the keyboard. The pictures show 1.3, drawn on a PC with the same keyboard program.
+The number above a picture is the height of the keyboard. The pictures show 1.3, drawn on a PC with the same keyboard program and a keyboard language set. 1.4 looks the same.
 
 ![Six layouts in landscape. Left: FuriOS. Right: lower and split](../media/keyboard-landscape-all.png)
 
@@ -90,7 +91,6 @@ The original files come back, and the keyboard is restarted. `sh patch.sh status
 
 - "Keep physical size constant" in Mobile Settings raises the keyboard to the maximum height set here. With it off, the keyboard is lower at 200 % and small at lower scales.
 - At 150 % scale, about 28 px stay free on both sides in landscape. This is a limit of Stevia.
-- If no keyboard language is set, 1.2 and 1.3 show the terminal layout at the first opening after a start. FuriOS shows English. A language set in Settings avoids it.
 - An update of `phosh-osk-stevia` replaces the files, and the old behaviour returns. Run `status`, then `install` again.
 - The script stops at another version of the package. `--force` installs anyway, after a backup. The keyboard may then not start.
 
@@ -98,6 +98,7 @@ The original files come back, and the keyboard is restarted. `sh patch.sh status
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
+| 1.4 | Not tested | No language set, first opening, landscape and portrait: English (1.3: terminal layout). Suggestions work. Layout and open keyboard stay at a turn in GNOME Console |
 | 1.3 | 2026-12-30: an open keyboard stays open in the terminal | GNOME Console 51~rc, one turn there and back: open and closed state stay, also the chosen layout |
 | 1.3, closing | - | Closes as before: another app in front, text field left, by hand right after a turn |
 | 1.2 | 2026-12-30: terminal keys, suggestions, chosen layout after a turn | Height, keys and suggestions with 3, 8, 19 and 23 terminal keys; portrait unchanged |
@@ -111,7 +112,7 @@ The original files come back, and the keyboard is restarted. `sh patch.sh status
 - Closing was measured with a build of the same source and with apps that draw within 15 and 60 ms.
 - The chosen layout and every single terminal key were tested with builds before the final 1.2.
 
-**Not tested:** the number pad and PIN fields one by one on the phone. The 280 combinations and Stevia's tests were not repeated with 1.2 and 1.3.
+**Not tested:** 1.4 on the phone, and the number pad and PIN fields one by one there. The 280 combinations and Stevia's tests were not repeated with 1.2 to 1.4.
 
 ## Environment
 
@@ -130,7 +131,7 @@ The diffs apply to Stevia 0.57.0 in this order:
 2. [`number-pad.patch`](patches/number-pad.patch) (1.1): `HdyDeck` is as high as its highest page, even a hidden one. After `pos_keypad_set_letters_visible()` the number pad needs 196 points and left an empty bar of 64 px above every landscape layout. It now counts only while shown.
 3. [`height-change.patch`](patches/height-change.patch) (1.1): the new height took effect before the matching picture. The app now gets the room first; height and picture follow together after 100 ms.
 4. [`fold.patch`](patches/fold.patch) (1.1): the slide started before the app had drawn in the freed area. It now waits 100 ms.
-5. [`keep-layout.patch`](patches/keep-layout.patch) (1.2): Console loses the focus at a turn, the keyboard folds, and every fold ends with a layout selection by field type. The selection is now skipped within 1.5 s after a turn.
+5. [`keep-layout.patch`](patches/keep-layout.patch) (1.2): Console loses the focus at a turn, the keyboard folds, and every fold ends with a layout selection by field type. The selection is now skipped within 1.5 s after a turn. Since 1.4, the first width of the surface does not count as a turn.
 6. [`terminal-keys.patch`](patches/terminal-keys.patch) (1.2) puts the terminal keys in columns of equal width. More than 20 keys scroll.
 7. [`suggestions-columns.patch`](patches/suggestions-columns.patch) (1.2) puts the suggestions in two columns and keeps their order.
 8. [`stay-open.patch`](patches/stay-open.patch) (1.3): `src/phosh-osk-stevia.c` no longer folds the keyboard if the input method gets inactive within 1.5 s after a turn and the same app is active. It folds later if another app gets active. Folding over D-Bus is not affected.

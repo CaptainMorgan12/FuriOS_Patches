@@ -8,25 +8,25 @@
 # ROOT=<folder> works on a mounted FuriOS file system instead of the running one.
 
 NAME=keyboard-lower-split
-REVISION=1.3
+REVISION=1.4
 PACKAGE=phosh-osk-stevia
 VERSION=0.57.0-2
 PATCHES=''
 # kind, packaged file, file, mode, sha256 of the original, sha256 when patched
 ITEMS='
-file prebuilt/phosh-osk-stevia /usr/bin/phosh-osk-stevia 755 45af376c9cf967cf538d70863a21f4d27fa9b981dfa18267da66940e68939e4f 3926a26b6d222a8cf0566ee747fe7f0377d9897614ff2beee36348c8687b624d
+file prebuilt/phosh-osk-stevia /usr/bin/phosh-osk-stevia 755 45af376c9cf967cf538d70863a21f4d27fa9b981dfa18267da66940e68939e4f e17e3ff92bee4e491cd6c56496a7c0c0212773b9d3f0f4737310a6f87c34c515
 file prebuilt/mobi.phosh.osk.gschema.xml /usr/share/glib-2.0/schemas/mobi.phosh.osk.gschema.xml 644 7c0efb72c726538f9a592e133bfa4e6a184a4e438f2cc15e780da06a24f43111 60a4cff1b9cbb2539646ed459eb243c215d327085414dba54114d9af3307941a
 file prebuilt/90_keyboard-lower-split.gschema.override /usr/share/glib-2.0/schemas/90_keyboard-lower-split.gschema.override 644 absent ea6d9ccfdaeb2c80e89b7b842c3847545bed38e5637d56763377b8bac2f5917e
 '
 NEEDS='The keyboard of FuriOS is Stevia, package phosh-osk-stevia.' FOLDERS='' OLD_NAMES=''
-# Packaged programs of 1.0 to 1.2
-OLDER='61f123957e4aa4b43d719e3f62db2eed997d0566d380c7c4b13905f7ec0aec79 8b3fbc4eae1bf78947249ec73ca16035abc720f0fb20048ee53c9b11057b3864 60307666cc0d2a31af9214981e70583a39daa0331f9f51bdb94b4d3fe36ace74'
+# Packaged programs of 1.0 to 1.3
+OLDER='3926a26b6d222a8cf0566ee747fe7f0377d9897614ff2beee36348c8687b624d 61f123957e4aa4b43d719e3f62db2eed997d0566d380c7c4b13905f7ec0aec79 8b3fbc4eae1bf78947249ec73ca16035abc720f0fb20048ee53c9b11057b3864 60307666cc0d2a31af9214981e70583a39daa0331f9f51bdb94b4d3fe36ace74'
 FORCE_WHY='The packaged keyboard was built from another version than yours and may not start or lack newer fixes.'
 SERVICE=''
 
-# A keyboard package built by hand (0.57.0-2+osk1 to 7) has the same changes. Its files and those of this patch must not be mixed
+# A keyboard package built by hand (0.57.0-2+osk1 to 8) has the same changes. Its files and those of this patch must not be mixed
 case $(dpkg-query --admindir="${ROOT:-}/var/lib/dpkg" -W -f='${Version}' $PACKAGE 2>/dev/null) in
-  $VERSION+osk[1-7])
+  $VERSION+osk[1-8])
     a=$(ls "${ROOT:-}"/var/lib/*/osk-switch.sh 2>/dev/null | head -1)
     if [ -n "$a" ]; then a="Run ${a#"${ROOT:-}"} original first"; else a="Install $PACKAGE and $PACKAGE-common $VERSION first"; fi
     echo "STOP: Own keyboard package installed. $a, then start this again." >&2
