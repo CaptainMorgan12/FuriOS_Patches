@@ -1,19 +1,16 @@
 # wifi-dhcp-broadcast
 
-WiFi gets its address at the first try.
+Wi-Fi gets an address at the first try.
 
-**Applies to:** FuriPhone FLX1s. Values are for the FLX1s WiFi driver (interface `wlan0`). Does not depend on Android.
+**Works on:** FuriPhone FLX1s. The values are for its Wi-Fi driver (interface `wlan0`). The patch does not depend on Android.
 
-**Problem:** WiFi connects only after many tries, on 2.4 and 5 GHz. The password is accepted, then no address arrives.
+**Problem:** Wi-Fi accepts the password, but most attempts end without an address, on 2.4 and 5 GHz. DHCP answers that the router sends directly to the phone do not arrive before the phone has an address. Whether the driver or the router loses them is not known.
 
-**Cause:** DHCP answers that the router sends directly to the phone do not arrive before the phone has an address. Whether driver or router loses them is not known.
+| | Without it | With it |
+|---|---|---|
+| Connecting | Most attempts end after 45 seconds without an address | An address after 1 to 8 seconds, at the first try |
 
-**Change:** one new file, `/etc/udev/rules.d/82-furios-patches-wifi-dhcp-broadcast.rules`. NetworkManager then asks for answers by broadcast.
-
-**Before:** most attempts end after 45 seconds without an address.  
-**After:** an address after 1 to 8 seconds at the first try.
-
-Lines with `-` are the original, lines with `+` are the patched version.
+The patch adds one file. NetworkManager then asks for answers by broadcast.
 
 ```diff
 --- /dev/null
@@ -26,17 +23,15 @@ Lines with `-` are the original, lines with `+` are the patched version.
 
 ## Install
 
-With the [menu](../README.md#install), entry "Wi-Fi" (together with [wifi-first-with-vpn](../wifi-first-with-vpn/)), or only this one:
+The [menu](../README.md#install) installs it together with [wifi-first-with-vpn](../wifi-first-with-vpn/) as entry "Wi-Fi". Without the menu:
 
 ```sh
 cd wifi-dhcp-broadcast
-sh patch.sh check      # looks whether it fits, changes nothing
-sh patch.sh install
+sh patch.sh check      # does it fit? changes nothing
+sh patch.sh install    # needs the whole folder
 ```
 
-Keep the folder together: `patch.sh` looks for its files (`patches/`, `prebuilt/`) next to itself; the folder can be anywhere.
-
-Then restart the phone; the script offers it. Do not trigger udev by hand for `wlan0` instead: on the test phone that was followed by a crash.
+Then restart the phone; the script offers it. Do not trigger udev by hand for `wlan0` instead. On the test phone, a crash followed.
 
 ## Undo
 
@@ -44,23 +39,28 @@ Then restart the phone; the script offers it. Do not trigger udev by hand for `w
 sh patch.sh undo
 ```
 
-Removes the file. Same restart as after the installation.
+This removes the file and needs the same restart. `sh patch.sh status` shows whether the patch is active.
 
-`sh patch.sh status` shows the present state.
+## Limits
+
+- Updates do not touch the file.
+
+## Tests
+
+| Version | FLX1s | PC |
+|---|---|---|
+| 1.0 | 2026-12-24, one restart, one router: address at the first try on 2.4 and 5 GHz | Syntax of the rule |
+| `patch.sh` | `install` | `install`, `undo` (emulated) |
+
+**Not tested:** other routers.
 
 ## Environment
 
 | | |
 |---|---|
+| System | FuriOS 14 forky |
 | Package | `network-manager` 1.58.1-1+furios0+git20261002002226.46b81fe.forky.production |
-| Reads the setting | NetworkManager, property `ID_NET_DHCP_BROADCAST` |
 
-**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-24: one restart, address at the first try on 2.4 and 5 GHz.  
-**On a PC:** only the syntax of the rule. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
+## For maintainers
 
-## Notes
-
-- Tested with one router.
-- Updates do not touch the file.
-
-**For maintainers:** [FuriLabs/adaptation-furiphone-radon@193c5f8](https://github.com/FuriLabs/adaptation-furiphone-radon/commit/193c5f8a46f8232c4f6a25293b6a87916fb4a670): a rule like this could go into `usr/lib/udev/rules.d/`. NetworkManager reads the property in `nm-device.c` when it starts DHCP.
+NetworkManager reads the property `ID_NET_DHCP_BROADCAST` in `nm-device.c` when it starts DHCP. A rule like this could go into `usr/lib/udev/rules.d/` of [FuriLabs/adaptation-furiphone-radon@193c5f8](https://github.com/FuriLabs/adaptation-furiphone-radon/commit/193c5f8a46f8232c4f6a25293b6a87916fb4a670).

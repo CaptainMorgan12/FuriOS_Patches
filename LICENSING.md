@@ -1,7 +1,16 @@
 # Licences
 
-- `LICENSE` (MIT) covers what was written for this project: the `patch.sh` scripts, `patches.sh`, the two files of wifi-first-with-vpn, the four files of firefox-landscape-tabs, `android-rotation/fill/Fill.java` with `prebuilt/furios-patches-fill.jar` and the texts. lean-wallpapers consists only of these; it contains no pictures. The recordings in `media/` were made for this project too, with apps drawn for it; they show the interface of phosh. `media/firefox-tabs.png` shows Firefox (MPL-2.0) with test pages made for this project. The pictures of the keyboard (`media/keyboard*.png`) were drawn with Stevia, GPL-3.0-or-later; the app in them is a stand-in made for this project.
-- It does **not** cover the diffs in `patches/` and the programs in `prebuilt/`. They stay under the licence of the project they come from. Texts: [LICENSES](LICENSES/).
+`LICENSE` (MIT) covers what was written for this project:
+
+- the `patch.sh` scripts, `patches.sh` and the texts
+- the two files of wifi-first-with-vpn and the four files of firefox-landscape-tabs
+- `android-rotation/fill/Fill.java` with `prebuilt/furios-patches-fill.jar`
+- lean-wallpapers, which contains no pictures
+- the recordings in `media/`
+
+The recordings show the interface of phosh, with apps drawn for this project. `media/firefox-tabs.png` shows Firefox (MPL-2.0) with test pages made for this project. The pictures of the keyboard (`media/keyboard*.png`) were drawn with Stevia (GPL-3.0-or-later). The app in them is a stand-in made for this project.
+
+`LICENSE` does **not** cover the diffs in `patches/` and the programs in `prebuilt/`. They stay under the licence of the project they come from. The texts are in [LICENSES](LICENSES/).
 
 | Folder | Comes from | Licence |
 |---|---|---|
