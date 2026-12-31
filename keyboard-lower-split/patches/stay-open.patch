@@ -1,0 +1,189 @@
+osk: Stay unfolded when the output is turned
+
+Applications like GNOME Console lose the focus while they adapt to the turned output. The input
+method gets inactive and the keyboard folded, no matter whether it had been unfolded by a text field
+or by hand. Don't fold for that reason right after a turn while the same application is active. If
+another one gets active afterwards the fold is caught up on. Folding over DBus, by the shell or the
+user, isn't affected.
+
+diff --git a/src/phosh-osk-stevia.c b/src/phosh-osk-stevia.c
+index 756148d..01e0ee8 100644
+--- a/src/phosh-osk-stevia.c
++++ b/src/phosh-osk-stevia.c
+@@ -52,6 +52,9 @@ typedef struct _PosApp {
+   GDBusProxy          *session_proxy;
+   PosOskDbus          *osk_dbus;
+   PosActivationFilter *activation_filter;
++  /* Not folded because the output was turned at that time */
++  gboolean             kept_unfolded;
++  gint64               turned;
+   PosHwTracker        *hw_tracker;
+   PosEmojiDb          *emoji_db;
+   PosSizeManager      *size_manager;
+@@ -212,6 +215,22 @@ set_surface_prop_surface_visible (GBinding     *binding,
+     enabled = FALSE;
+ 
+   g_debug ("active: %d, enabled: %d", visible, enabled);
++
++  self->kept_unfolded = FALSE;
++  /* Some applications lose the focus when they adapt to the turned output. Turning isn't a reason
++   * to fold, so leave the keyboard as it is unless another application got active. */
++  if (enabled && !visible && pos_input_surface_get_visible (self->input_surface)) {
++    gint64 turned;
++
++    if (pos_input_surface_just_turned (self->input_surface, &turned) &&
++        self->activation_filter &&
++        pos_activation_filter_same_active_since (self->activation_filter, turned)) {
++      self->kept_unfolded = TRUE;
++      self->turned = turned;
++      return FALSE;
++    }
++  }
++
+   if (enabled == FALSE)
+     visible = FALSE;
+ 
+@@ -233,6 +252,19 @@ on_screen_keyboard_enabled_changed (PosInputSurface *input_surface)
+   pos_input_surface_set_visible (input_surface, enabled);
+ }
+ 
++/* Catch up on the fold that was skipped when the output was turned */
++static void
++on_active_app_changed (PosApp *self)
++{
++  if (!self->kept_unfolded || !self->input_surface ||
++      pos_activation_filter_same_active_since (self->activation_filter, self->turned))
++    return;
++
++  self->kept_unfolded = FALSE;
++  pos_input_surface_set_visible (self->input_surface, FALSE);
++}
++
++
+ static void
+ on_layout_override (PosInputSurface *self, char *type, char *id)
+ {
+@@ -352,6 +384,12 @@ create_input_surface (PosApp *self)
+                            G_CALLBACK (on_layout_override),
+                            self->input_surface,
+                            G_CONNECT_SWAPPED);
++  /* The active application is known when this gets emitted */
++  g_signal_handlers_disconnect_by_func (self->activation_filter, on_active_app_changed, self);
++  g_signal_connect_object (self->activation_filter, "layout-override",
++                           G_CALLBACK (on_active_app_changed),
++                           self,
++                           G_CONNECT_SWAPPED);
+ 
+   if (_debug_flags & POS_DEBUG_FLAG_FORCE_SHOW) {
+     pos_input_surface_set_visible (self->input_surface, TRUE);
+diff --git a/src/pos-activation-filter.c b/src/pos-activation-filter.c
+index b1102ba..7a72bf2 100644
+--- a/src/pos-activation-filter.c
++++ b/src/pos-activation-filter.c
+@@ -50,6 +50,9 @@ struct _PosActivationFilter {
+   struct zwlr_foreign_toplevel_management_v1 *foreign_toplevel_manager;
+   GPtrArray   *toplevels;
+   PosToplevel *active;
++  /* The last one that was active and since when */
++  PosToplevel *last_active;
++  gint64       active_since;
+ 
+   gboolean     allow_active;
+ };
+@@ -88,6 +91,11 @@ pos_activation_filter_update_active (PosActivationFilter *self, PosToplevel *act
+   self->allow_active = TRUE;
+   self->active = active;
+ 
++  if (active && active != self->last_active) {
++    self->last_active = active;
++    self->active_since = g_get_monotonic_time ();
++  }
++
+   if (self->active == NULL || gm_str_is_null_or_empty (self->active->app_id)) {
+     g_debug ("Clearing layout override");
+     g_signal_emit (self, signals[LAYOUT_OVERRIDE], 0, "", "");
+@@ -217,6 +225,8 @@ handle_zwlr_foreign_toplevel_handle_closed (
+ 
+   g_clear_object (&toplevel->settings);
+ 
++  if (toplevel == toplevel->filter->last_active)
++    toplevel->filter->last_active = NULL;
+   pos_activation_filter_remove_toplevel (toplevel->filter, toplevel);
+ }
+ 
+@@ -425,3 +435,18 @@ pos_activation_filter_allow_active (PosActivationFilter *self)
+ {
+   return self->allow_active;
+ }
++
++/**
++ * pos_activation_filter_same_active_since:
++ * @self: The activation filter
++ * @time: A monotonic time
++ *
++ * Returns: %TRUE if the active application was active at the given time already
++ */
++gboolean
++pos_activation_filter_same_active_since (PosActivationFilter *self, gint64 time)
++{
++  g_return_val_if_fail (POS_IS_ACTIVATION_FILTER (self), FALSE);
++
++  return self->active && self->active_since <= time;
++}
+diff --git a/src/pos-activation-filter.h b/src/pos-activation-filter.h
+index 1392ad6..1cacd03 100644
+--- a/src/pos-activation-filter.h
++++ b/src/pos-activation-filter.h
+@@ -14,3 +14,5 @@ G_DECLARE_FINAL_TYPE (PosActivationFilter, pos_activation_filter, POS, ACTIVATIO
+ 
+ PosActivationFilter *pos_activation_filter_new                    (gpointer foreign_toplevel_management);
+ gboolean             pos_activation_filter_allow_active           (PosActivationFilter *self);
++gboolean             pos_activation_filter_same_active_since (PosActivationFilter *self,
++                                                              gint64               time);
+diff --git a/src/pos-input-surface.c b/src/pos-input-surface.c
+index 96ace18..e9be053 100644
+--- a/src/pos-input-surface.c
++++ b/src/pos-input-surface.c
+@@ -1172,7 +1172,7 @@ animate_cb (GtkWidget     *widget,
+   if (finished) {
+     /* Some applications lose the focus when they adapt to the turned output. That's no reason
+      * to give up the layout the user picked. */
+-    if (!self->animation.show && g_get_monotonic_time () - self->turned > TURN_MS * 1000)
++    if (!self->animation.show && !pos_input_surface_just_turned (self, NULL))
+       select_layout_by_im_purpose (self);
+     return G_SOURCE_REMOVE;
+   }
+@@ -2718,3 +2718,22 @@ pos_input_surface_set_layout_override (PosInputSurface *self, const char* type,
+ 
+   self->layout_overriden = TRUE;
+ }
++
++
++/**
++ * pos_input_surface_just_turned:
++ * @self: The input surface
++ * @when:(out)(optional): The time of the last turn
++ *
++ * Returns: %TRUE if the output was turned so recently that applications still adapt to it
++ */
++gboolean
++pos_input_surface_just_turned (PosInputSurface *self, gint64 *when)
++{
++  g_return_val_if_fail (POS_IS_INPUT_SURFACE (self), FALSE);
++
++  if (when)
++    *when = self->turned;
++
++  return g_get_monotonic_time () - self->turned <= TURN_MS * 1000;
++}
+diff --git a/src/pos-input-surface.h b/src/pos-input-surface.h
+index c641dbe..750e9fa 100644
+--- a/src/pos-input-surface.h
++++ b/src/pos-input-surface.h
+@@ -24,4 +24,6 @@ void     pos_input_surface_set_layout_swipe (PosInputSurface *self, gboolean ena
+ gboolean pos_input_surface_get_layout_swipe (PosInputSurface *self);
+ void pos_input_surface_set_layout_override (PosInputSurface *self, const char* type, const char* id);
+ 
++gboolean pos_input_surface_just_turned     (PosInputSurface *self, gint64 *when);
++
+ G_END_DECLS

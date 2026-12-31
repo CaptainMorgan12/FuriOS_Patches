@@ -2,6 +2,7 @@
 
 | Date | Patch | Revision | Change |
 |---|---|---|---|
+| 2026-12-31 | keyboard-lower-split | 1.3 | an open keyboard stays open when the phone is turned, a closed one stays closed; before, it closed in GNOME Console. This app loses the text cursor at a turn: tap the terminal once before typing |
 | 2026-12-31 | keyboard-lower-split | 1.2 | in landscape all 19 keys for the terminal are in sight instead of 12, and six word suggestions instead of three. A layout chosen by hand stays when the phone is turned |
 | 2026-12-31 | firefox-landscape-tabs | 1.0 | first release: in landscape the tabs of Firefox are a list at the right, and the website gets 269 instead of 224 points of height; in portrait two tabs and a bit are in sight |
 | 2026-12-31 | keyboard-lower-split | 1.1 | fixed: an empty bar stayed above the keys in landscape after a field for a PIN or phone number. The number pad is as high as the letters, and split in landscape. The background is no longer visible for a moment when word suggestions are switched off or the keyboard closes; it starts to close 0.1 seconds later |
