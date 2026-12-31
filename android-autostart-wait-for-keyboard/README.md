@@ -1,6 +1,6 @@
 # android-autostart-wait-for-keyboard
 
-The phone's interface no longer crashes while you type your password after a restart.
+The phone's interface no longer crashes while the password is typed after a restart.
 
 **Works on:** Andromeda, the Android of FuriOS. It does not work with Waydroid, which does not have this autostart.
 
@@ -8,7 +8,7 @@ The phone's interface no longer crashes while you type your password after a res
 
 | | Without it | With it |
 |---|---|---|
-| Start of Android | After 15 seconds, whatever you are doing | If the keyboard is open, it waits until the keyboard has been closed for 10 seconds, usually after you unlock |
+| Start of Android | After 15 seconds, also while the password is being typed | If the keyboard is open, it waits until the keyboard has been closed for 10 seconds, usually after unlocking |
 
 **What the patch does:** it adds two files, `/usr/local/libexec/furios-patches-wait-keyboard` and an addition to `andromeda-session.service` that runs it first. The service itself is not changed.
 
@@ -51,8 +51,8 @@ This removes the two files. It takes effect with the next start of the phone.
 
 ## Good to know
 
-- The patch avoids the crash, it does not repair the cause. If you start Android by hand while the keyboard is open, the interface can still crash.
-- You need it only if "Auto start" is on in Settings > Android.
+- The patch avoids the crash, it does not repair the cause. If Android is started by hand while the keyboard is open, the interface can still crash.
+- It is needed only if "Auto start" is on in Settings > Android.
 - It waits for a signal from the keyboard instead of asking again and again. If the keyboard does not answer, Android starts as before.
 - Updates of `andromeda` do not touch the two files.
 
