@@ -61,7 +61,7 @@ diff --git a/src/overview.c b/src/overview.c
  }
  
  
-@@ -1200,6 +1208,19 @@
+@@ -1202,6 +1210,19 @@
  }
  
  

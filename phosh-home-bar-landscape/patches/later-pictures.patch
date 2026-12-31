@@ -5,7 +5,8 @@ window is too low: fold the keyboard once the overview is unfolded, and try agai
 has the size of the card. Android rotates its content with an animation: keep the picture there is
 while that runs, also if another app is opened meanwhile. Some windows, e.g. those with an embedded
 web page, need more than 0.7 s to draw everything for a new size: wait 1 s, and have another look 1.2
-and 3.2 s after a rotation. Applies after android-fullscreen-button.patch.
+and 3.2 s after a rotation. Not at an Android app in the unfolded overview: Android only draws the app
+in front, any other one still has its old content. Applies after android-fullscreen-button.patch.
 
 diff --git a/src/home.c b/src/home.c
 --- a/src/home.c
@@ -171,7 +172,7 @@ diff --git a/src/overview.c b/src/overview.c
    scale = gtk_widget_get_scale_factor (GTK_WIDGET (activity));
    phosh_activity_get_thumbnail_allocation (activity, &allocation);
    thumbnail = phosh_toplevel_thumbnail_new_from_toplevel (toplevel, allocation.width * scale,
-@@ -683,6 +758,32 @@
+@@ -683,6 +758,34 @@
  }
  
  
@@ -182,7 +183,9 @@ diff --git a/src/overview.c b/src/overview.c
 +  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
 +
 +  priv->follow_up_id = 0;
-+  if (priv->activity)
++  /* Android only draws the app in front, that's not the one selected in the unfolded overview */
++  if (priv->activity && !(is_android (priv->activity) &&
++                          phosh_shell_get_state (phosh_shell_get_default ()) & PHOSH_STATE_OVERVIEW))
 +    request_thumbnail (self, priv->activity, g_object_get_data (G_OBJECT (priv->activity), "toplevel"));
 +
 +  return G_SOURCE_REMOVE;
@@ -204,7 +207,7 @@ diff --git a/src/overview.c b/src/overview.c
  static void
  on_rotated (PhoshOverview *self)
  {
-@@ -690,6 +791,9 @@
+@@ -690,6 +793,9 @@
    g_autoptr (GList) children = NULL;
  
    unsettle (self, SETTLE_TIME);
@@ -214,7 +217,7 @@ diff --git a/src/overview.c b/src/overview.c
  
    children = gtk_container_get_children (GTK_CONTAINER (priv->carousel_running_activities));
    for (GList *l = children; l; l = l->next) {
-@@ -822,6 +926,18 @@
+@@ -822,6 +928,18 @@
  
  
  static void
@@ -233,7 +236,7 @@ diff --git a/src/overview.c b/src/overview.c
  phosh_overview_constructed (GObject *object)
  {
    PhoshOverview *self = PHOSH_OVERVIEW (object);
-@@ -855,6 +971,7 @@
+@@ -855,6 +973,7 @@
    GObjectClass *object_class = G_OBJECT_CLASS (klass);
    GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
  
@@ -241,7 +244,7 @@ diff --git a/src/overview.c b/src/overview.c
    object_class->constructed = phosh_overview_constructed;
    object_class->get_property = phosh_overview_get_property;
    widget_class->size_allocate = phosh_overview_size_allocate;
-@@ -933,6 +1050,7 @@
+@@ -933,6 +1052,7 @@
    PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
  
    priv->has_activities = -1;
@@ -249,7 +252,7 @@ diff --git a/src/overview.c b/src/overview.c
    gtk_widget_init_template (GTK_WIDGET (self));
  
    priv->app_tracker = phosh_shell_get_app_tracker (shell);
-@@ -963,6 +1081,7 @@
+@@ -963,6 +1083,7 @@
    g_return_if_fail (PHOSH_IS_OVERVIEW (self));
    priv = phosh_overview_get_instance_private (self);
  

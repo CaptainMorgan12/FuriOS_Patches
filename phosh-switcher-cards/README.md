@@ -14,7 +14,7 @@ Apps in the app switcher stay upright when the phone is turned, and their pictur
 |---|---|---|
 | Android apps in the switcher after a turn | Stretched or on their side until they are used again | Upright at once, in every direction they have been used in |
 | Turning while the switcher is open | The pictures change after a moment | They change at once |
-| Apps that need more height than there is in landscape, for example Usage, Software and all Android apps | Bars at both sides of the card, of a different width for each app | The picture fills the card |
+| Apps that need more height than there is in landscape, for example Usage, Software, the form for a new contact and all Android apps | Bars at both sides of the card, of a different width for each app | The picture fills the card |
 | Holding the home bar over an Android app | The on-screen keyboard opens unseen behind the app, although Android has its own | It stays closed. For Linux apps it opens as before |
 | Turning quickly | The screen sometimes stays in the wrong direction | It follows the phone |
 | Rotation lock in landscape | Sometimes lost after unlocking | It stays |
@@ -30,9 +30,9 @@ The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/pho
 - [`patches/overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch): apps in the app switcher, the rotation lock, quick turns
 - [`patches/switcher-cards.patch`](patches/switcher-cards.patch): two pictures per window; applies after `overview-refresh.patch`
 - [`patches/spinner-locked.patch`](patches/spinner-locked.patch): the waiting circle of a card stands still while the phone is locked; applies after `switcher-cards.patch`
-- [`patches/card-width.patch`](patches/card-width.patch): pictures fill the width of a card, new in 1.4; applies after `spinner-locked.patch`
+- [`patches/card-width.patch`](patches/card-width.patch): pictures fill the width of a card, new in 1.4, since 1.5 up to three times the usable height; applies after `spinner-locked.patch`
 - [`patches/android-fullscreen-button.patch`](patches/android-fullscreen-button.patch): no button to leave full screen on the cards of Android apps, it did nothing there; new in 1.4
-- [`patches/later-pictures.patch`](patches/later-pictures.patch): a picture that was taken too early is taken again, and the keyboard closes when the app switcher opens; new in 1.4
+- [`patches/later-pictures.patch`](patches/later-pictures.patch): a picture that was taken too early is taken again, and the keyboard closes when the app switcher opens; new in 1.4, corrected in 1.5
 - [`patches/android-no-osk.patch`](patches/android-no-osk.patch): no on-screen keyboard behind Android apps, new in 1.4
 
 Lines with `-` are the original, lines with `+` are the patched version.
@@ -86,7 +86,7 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 | Original `/usr/libexec/phosh` | sha256 `a6122daa18319e46…` |
 | Source | [FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c) |
 
-**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-25 and 26: PIN, lock and unlock; three Android apps used upright and in landscape; Android and Linux apps through all four directions. This was 1.0. The later changes have run there only as part of [phosh-home-bar-landscape](../phosh-home-bar-landscape/), not on their own. Confirmed that way on 2026-12-29: cards fill their width in landscape, cards of Linux apps correct themselves after the keyboard was open, no button to leave full screen on the cards of Android apps.  
+**On the phone:** FLX1s, FuriOS 14 forky, 2026-12-25 and 26: PIN, lock and unlock; three Android apps used upright and in landscape; Android and Linux apps through all four directions. This was 1.0. The later changes have run there only as part of [phosh-home-bar-landscape](../phosh-home-bar-landscape/), not on their own. Confirmed that way on 2026-12-29: cards fill their width in landscape, cards of Linux apps correct themselves after the keyboard was open, no button to leave full screen on the cards of Android apps. 1.5 has run there in the same way, as part of phosh-home-bar-landscape 1.4 on 2026-12-30: the app switcher works, tried by hand. The two changes of 1.5 were not looked at one by one; the numbers for them are from the PC. The program in this folder has run on a PC only.  
 **On a PC:** `prebuilt/phosh` under emulation, with stand-ins for Android, sensor and lock, up to 1.1. The changes of 1.4 were tested with the program of phosh-home-bar-landscape 1.3, which contains the same code; the one in this folder has passed the test of the on-screen keyboard in portrait. `patch.sh` itself has run only on a PC (emulated FuriOS).
 
 | Measured on the PC, with 1.0 | only the first three diffs | this patch |
@@ -96,6 +96,11 @@ If all is well: `sudo systemctl stop phosh-undo.timer`, otherwise the patch is u
 | right card after a turn with the switcher open | about 370 ms | at once |
 | pictures taken per turn, 8 windows, switcher closed | 9 | 1 |
 | memory with 8 windows | 519 MiB | 526 MiB |
+
+**New in 1.5:**
+
+- Cards of windows that need up to three times the usable height fill their width too. An example is the form for a new contact in Contacts: it is about 650 points high, 2.1 times what is free in landscape. The limit was two times before.
+- Corrected: with 1.4, a card of an Android app could lie on its side or upside down if it was swiped to in the app switcher, not tapped, and the phone was turned then. In a test on the PC this happened to 3 of 31 cards before, now to 0 of 31.
 
 **New in 1.4** (1.2 and 1.3 were not published):
 

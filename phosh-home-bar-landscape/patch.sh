@@ -8,16 +8,16 @@
 # ROOT=<folder> works on a mounted FuriOS file system instead of the running one.
 
 NAME=phosh-home-bar-landscape
-REVISION=1.3
+REVISION=1.4
 PACKAGE=phosh
 VERSION=0.58.0-1+furios0+git20261019163634.bf5f21f.forky.production
 PATCHES=''
 # kind, packaged file, file, mode, sha256 of the original, sha256 when patched
 ITEMS='
-file prebuilt/phosh /usr/libexec/phosh 755 a6122daa18319e469eb004b9621c03f9618b699417301463ae3b5ab28929bfbc 9f8949ab7be7f66e7b77b5df24a2c9e8579f049ee92499a5c5c5887b3355b1b6
+file prebuilt/phosh /usr/libexec/phosh 755 a6122daa18319e469eb004b9621c03f9618b699417301463ae3b5ab28929bfbc 711ae7ee7fb6f94ef8b62ad90d7792a448da983e230fffe72b2d66bb7ab1e8fe
 '
-# phosh-rotation-fixes, phosh-switcher-cards and 1.0 of this patch, put in place by hand
-OLDER='eb57b0cc43ca9ff6f5c95e77485df5e83484e97768591e990264d26ac6da6c14 61a4e65b9d38c4fb3f013fa8332040aca8cafb32345371cc234f9ff6f2322a4b efff12ca0c4ed1165f322f78f4aa512ed83e47237b30ff8c4643e2bf4a5727b3 1ed0367ada79ad7ce582032f78fc21ebaab7535a217d6f914fcd4239c4d8a94b 671afa6437735c0e9059852bcf9314a52f776d453d6a7bdebb0a10faf228fdd3 5966b5b3f197d07c94862cf7d9112113d6c327fa8184e9998dc095124b59ee06 45d53dd9510b5e1b6e8b5f8fb75597b7e7acd88fb5c40eaeeb82a1dc8a61fdfa'
+# phosh-rotation-fixes, phosh-switcher-cards and earlier versions of this patch
+OLDER='9f8949ab7be7f66e7b77b5df24a2c9e8579f049ee92499a5c5c5887b3355b1b6 eb57b0cc43ca9ff6f5c95e77485df5e83484e97768591e990264d26ac6da6c14 61a4e65b9d38c4fb3f013fa8332040aca8cafb32345371cc234f9ff6f2322a4b efff12ca0c4ed1165f322f78f4aa512ed83e47237b30ff8c4643e2bf4a5727b3 1ed0367ada79ad7ce582032f78fc21ebaab7535a217d6f914fcd4239c4d8a94b 671afa6437735c0e9059852bcf9314a52f776d453d6a7bdebb0a10faf228fdd3 5966b5b3f197d07c94862cf7d9112113d6c327fa8184e9998dc095124b59ee06 45d53dd9510b5e1b6e8b5f8fb75597b7e7acd88fb5c40eaeeb82a1dc8a61fdfa'
 NEEDS='' FOLDERS='' OLD_NAMES=''
 FORCE_WHY='The packaged phosh was built from another version than yours and may not start or lack newer fixes.'
 SERVICE=''

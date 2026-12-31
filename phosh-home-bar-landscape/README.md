@@ -26,8 +26,10 @@
 
 The patch replaces one program, `/usr/libexec/phosh`. The new one, `prebuilt/phosh`, is built from the same source plus these ten diffs, in this order:
 
-- [`overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch), [`switcher-cards.patch`](patches/switcher-cards.patch), [`spinner-locked.patch`](patches/spinner-locked.patch), [`card-width.patch`](patches/card-width.patch), [`android-fullscreen-button.patch`](patches/android-fullscreen-button.patch), [`later-pictures.patch`](patches/later-pictures.patch), [`android-no-osk.patch`](patches/android-no-osk.patch): the same as in phosh-switcher-cards 1.4
+- [`overview-refresh.patch`](patches/overview-refresh.patch), [`rotation-lock.patch`](patches/rotation-lock.patch), [`rotation-sensor.patch`](patches/rotation-sensor.patch), [`switcher-cards.patch`](patches/switcher-cards.patch), [`spinner-locked.patch`](patches/spinner-locked.patch), [`card-width.patch`](patches/card-width.patch), [`android-fullscreen-button.patch`](patches/android-fullscreen-button.patch), [`later-pictures.patch`](patches/later-pictures.patch), [`android-no-osk.patch`](patches/android-no-osk.patch): the same as in phosh-switcher-cards 1.5
 - [`home-bar-landscape.patch`](patches/home-bar-landscape.patch): the higher bar, always the last one
+
+**New in 1.4:** the two changes of [phosh-switcher-cards 1.5](../phosh-switcher-cards/README.md#environment): cards of windows that need up to three times the usable height fill their width too, and a card that was swiped to but not tapped no longer lies on its side after a turn. The home bar is unchanged.
 
 ## Install
 
@@ -67,7 +69,7 @@ If the screen stays black, the phone alone has no proven way back: a restart sta
 | Original `/usr/libexec/phosh` | sha256 `a6122daa18319e46…` |
 | Source | [FuriLabs/phosh@bf5f21f](https://github.com/FuriLabs/phosh/commit/bf5f21f568bcd4e9abc37b43a724bb3eb0072f5c) |
 
-**On the phone:** one FLX1s, FuriOS 14 forky, since 2026-12-28: holding the bar in landscape works better, tried by hand. Since 2026-12-29, with the changes of 1.3: two rows of apps in the app switcher in landscape, cards fill their width, no on-screen keyboard behind Android apps. One case was corrected after that and tested on a PC only: the home bar pulled up slowly over an Android app.  
+**On the phone:** one FLX1s, FuriOS 14 forky, since 2026-12-28: holding the bar in landscape works better, tried by hand. Since 2026-12-29, with the changes of 1.3: two rows of apps in the app switcher in landscape, cards fill their width, no on-screen keyboard behind Android apps. One case was corrected after that and tested on a PC only: the home bar pulled up slowly over an Android app. 1.4 on 2026-12-30: app switcher, home bar and screen rotation work, tried by hand. The two changes of 1.4 were not looked at one by one; the numbers for them are from the PC.  
 **On a PC:** `prebuilt/phosh` under emulation: holding the bar in portrait and landscape over Linux windows and over a stand-in for an Android app, the search field of the app switcher with the keyboard, and the keyboard on the lock screen (portrait). An earlier build with a bar of 42 px also passed the tests for turning, the lock screen and the app switcher. `patch.sh` has run on the phone as `install`, `undo` only on a PC (emulated FuriOS).
 
 ## For maintainers
