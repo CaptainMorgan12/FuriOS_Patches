@@ -34,7 +34,7 @@ The numbers are the same as in the menu. A patch with two folders is installed a
 | No. | Patch | Without it | With it | Restart |
 |---|---|---|---|---|
 | 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.4) | Panels flash and parts of the screen are black during a turn. Android apps flash, and bars stay over them | The last picture stays until everything is redrawn. Bars are hidden after a swipe | Phone or shell |
-| 2 | **App switcher** ([phosh-switcher-cards](phosh-switcher-cards/) 1.7) | The screen gets stuck in the wrong direction, and the rotation lock is lost. With number 3, cards of Android apps are stretched | Direction and lock are right. Cards are upright and filled | Phone or shell |
+| 2 | **App switcher** ([phosh-switcher-cards](phosh-switcher-cards/) 1.8) | The screen gets stuck in the wrong direction, and the rotation lock is lost. With number 3, cards of Android apps are stretched | Direction and lock are right. Cards are upright and filled | Phone or shell |
 | 3 | **Android rotation** ([android-rotation](android-rotation/) 1.2, [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0) | Android apps are cut off after a turn. Android sometimes has no internet, because FuriOS stops its display program (composer) | Android fills the screen in every direction and looks sharp. The composer keeps running | Phone. Android has to be off |
 | 4 | **Android autostart** ([android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0) | The phone's interface can crash while the password is typed after a restart | Android waits until the typing is finished | None |
 | 5 | **Split keyboard** ([keyboard-lower-split](keyboard-lower-split/) 1.5) | In landscape, the keyboard hides the text field. It closes in the terminal at a turn | Lower, and split in landscape. All terminal keys are in sight. It stays open at a turn | None |
@@ -48,7 +48,7 @@ The numbers are the same as in the menu. A patch with two folders is installed a
 
 | No. | Option | Without it | With it | Restart |
 |---|---|---|---|---|
-| 2b | **Higher home bar** ([phosh-home-bar-landscape](phosh-home-bar-landscape/) 1.6) | On some phones, holding the home bar in landscape does not open the keyboard | The bar is higher in landscape and easier to hold. Contains number 2 | Phone or shell |
+| 2b | **Higher home bar** ([phosh-home-bar-landscape](phosh-home-bar-landscape/) 1.7) | On some phones, holding the home bar in landscape does not open the keyboard | The bar is higher in landscape and easier to hold. Contains number 2 | Phone or shell |
 | 6b | **Band 71** ([ofono2mm-band-71](ofono2mm-band-71/) 1.0) | LTE band 71 (North America) is never used | It can be switched on | Phone, then `enable` |
 
 All patches are made for the FLX1s, except lean-wallpapers. That one works on any Debian-based phone with GNOME or Phosh. Numbers 3 and 4 need Andromeda, the Android of FuriOS, and do not work with plain Waydroid.
@@ -155,7 +155,7 @@ The README of every folder lists its tests. "Emulated" means that the programs o
 | `patches.sh` 2.0 | The table, with everything installed | New, partly installed, older and damaged files, Android on, removal of every number |
 | `patches.sh` 1.2 | `a`, and installing by number | - |
 
-**Not tested:** `undo` on a phone, and on the PC the state `reboot` and the question about the restart. phosh-switcher-cards 1.7 and phosh-home-bar-landscape 1.6 were not tried on a phone. Since 1.4, the first ran there only as part of the second.
+**Not tested:** `undo` on a phone, and on the PC the state `reboot` and the question about the restart. phosh-switcher-cards 1.8 and phosh-home-bar-landscape 1.7 were not tried on a phone. Since 1.4, the first ran there only as part of the second.
 
 On that phone most files were already in place by hand, so the scripts mainly took them over.
 

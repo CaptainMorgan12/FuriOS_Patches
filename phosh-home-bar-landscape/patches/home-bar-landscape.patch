@@ -5,6 +5,33 @@ physical pixels of a long edge, so the long press that toggles the keyboard is l
 Make the bar 4 logical pixels higher there, with a thicker line that sits higher, so that the finger
 lands above that area. Portrait is unchanged.
 
+diff --git a/src/background.c b/src/background.c
+--- a/src/background.c
++++ b/src/background.c
+@@ -226,7 +226,7 @@
+ phosh_background_draw (GtkWidget *widget, cairo_t *cr)
+ {
+   PhoshBackground *self = PHOSH_BACKGROUND (widget);
+-  int width, height;
++  int width, height, home_bar_height = PHOSH_HOME_BAR_HEIGHT;
+ 
+   g_return_val_if_fail (PHOSH_IS_BACKGROUND (self), GDK_EVENT_PROPAGATE);
+ 
+@@ -242,10 +242,13 @@
+     height = gtk_widget_get_allocated_height (GTK_WIDGET (self));
+     gtk_render_background (context, cr, 0, 0, width, height);
+ 
++    if (width > height)
++      home_bar_height += PHOSH_HOME_BAR_LANDSCAPE_OFFSET;
++
+     /* No image there: when the overview folds or unfolds it has the image above that, so that the
+      * bars fade together with the windows between them */
+     cairo_rectangle (cr, 0, PHOSH_TOP_BAR_HEIGHT,
+-                     width, height - PHOSH_TOP_BAR_HEIGHT - PHOSH_HOME_BAR_HEIGHT);
++                     width, height - PHOSH_TOP_BAR_HEIGHT - home_bar_height);
+     cairo_clip (cr);
+   } else {
+     cairo_set_operator (cr, CAIRO_OPERATOR_OVER);
 diff --git a/src/home.c b/src/home.c
 --- a/src/home.c
 +++ b/src/home.c
@@ -155,7 +182,7 @@ diff --git a/src/shell.c b/src/shell.c
 diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
 --- a/src/stylesheet/common.css
 +++ b/src/stylesheet/common.css
-@@ -265,6 +265,11 @@
+@@ -261,6 +261,11 @@
    transition: 400ms ease;
  }
  
@@ -167,7 +194,7 @@ diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
  .p-active #powerbar {
     opacity: 0.5;
  }
-@@ -386,6 +391,14 @@
+@@ -382,6 +387,14 @@
    opacity: 0.7;
  }
  
@@ -185,7 +212,7 @@ diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
 diff --git a/src/stylesheet/common-furios.css b/src/stylesheet/common-furios.css
 --- a/src/stylesheet/common-furios.css
 +++ b/src/stylesheet/common-furios.css
-@@ -325,6 +325,11 @@
+@@ -321,6 +321,11 @@
    transition: 400ms ease;
  }
  
@@ -197,7 +224,7 @@ diff --git a/src/stylesheet/common-furios.css b/src/stylesheet/common-furios.css
  .p-active #powerbar {
     opacity: 0.5;
  }
-@@ -446,6 +451,14 @@
+@@ -442,6 +447,14 @@
    opacity: 0.7;
  }
  

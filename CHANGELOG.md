@@ -4,6 +4,8 @@ Changes that concern only texts or pictures are not listed.
 
 | Date | Patch | Version | Change |
 |---|---|---|---|
+| 2026-12-31 | phosh-switcher-cards | 1.8 | Fixed: the top bar and the home bar showed bright wallpaper beside an app while the app switcher opened or closed. Also present in FuriOS |
+| 2026-12-31 | phosh-home-bar-landscape | 1.7 | Fixed: the top bar and the home bar showed bright wallpaper beside an app while the app switcher opened or closed. Also present in FuriOS |
 | 2026-12-31 | keyboard-lower-split | 1.5 | Two icons, "Keyboard original" and "Keyboard split", switch between both keyboards without typing. If one does not start, the other one does |
 | 2026-12-31 | phosh-switcher-cards | 1.7 | Fixed: with the keyboard open, the lower part of the cards was empty, and it flashed when the keyboard closed. FuriOS has this fault too |
 | 2026-12-31 | phosh-home-bar-landscape | 1.6 | Fixed: with the keyboard open, the lower part of the cards was empty, and it flashed when the keyboard closed. FuriOS has this fault too |

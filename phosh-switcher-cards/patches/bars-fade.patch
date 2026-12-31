@@ -1,0 +1,62 @@
+background: Leave out the bars so that they fade together with the windows
+
+When the overview folds or unfolds its background fades over the windows. The bars above and below them
+didn't follow: they get transparent as soon as the drag starts, and solid again when the overview is
+folded for good. Meanwhile the background at the bottom of the stack showed the wallpaper there in full
+strength beside an opaque window, at the end of the fold for about a tenth of a second.
+
+Keep the color of the bars there, the overview has the wallpaper above that. The fade of its own that
+the top bar had isn't needed anymore. Applies after keyboard-pictures.patch.
+
+diff --git a/src/background.c b/src/background.c
+--- a/src/background.c
++++ b/src/background.c
+@@ -18,6 +18,7 @@
+ #include "background-cache.h"
+ #include "background-image.h"
+ #include "background-manager.h"
++#include "home.h"
+ #include "layersurface-priv.h"
+ #include "shell-priv.h"
+ #include "top-panel.h"
+@@ -240,6 +241,12 @@
+     width = gtk_widget_get_allocated_width (GTK_WIDGET (self));
+     height = gtk_widget_get_allocated_height (GTK_WIDGET (self));
+     gtk_render_background (context, cr, 0, 0, width, height);
++
++    /* No image there: when the overview folds or unfolds it has the image above that, so that the
++     * bars fade together with the windows between them */
++    cairo_rectangle (cr, 0, PHOSH_TOP_BAR_HEIGHT,
++                     width, height - PHOSH_TOP_BAR_HEIGHT - PHOSH_HOME_BAR_HEIGHT);
++    cairo_clip (cr);
+   } else {
+     cairo_set_operator (cr, CAIRO_OPERATOR_OVER);
+     cairo_set_source_rgb (cr, self->color.red, self->color.green, self->color.blue);
+diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
+--- a/src/stylesheet/common.css
++++ b/src/stylesheet/common.css
+@@ -11,10 +11,6 @@
+   background: @phosh_bg_color;
+ }
+ 
+-#top-bar-bin {
+-  transition: background-color 200ms ease;
+-}
+-
+ #top-bar-bin:not(.p-solid) #top-bar label {
+   text-shadow: 1px 1px 1.1px rgba(0, 0, 0, 0.3);
+ }
+diff --git a/src/stylesheet/common-furios.css b/src/stylesheet/common-furios.css
+--- a/src/stylesheet/common-furios.css
++++ b/src/stylesheet/common-furios.css
+@@ -15,10 +15,6 @@
+   background: @phosh_glass_sheet_color;
+ }
+ 
+-#top-bar-bin {
+-  transition: background-color 200ms ease;
+-}
+-
+ #top-bar-bin:not(.p-solid) #top-bar label {
+   /* Kept tight since this text is small and already sits on the panel's glass */
+   text-shadow: 1px 1px 1px @phosh_text_shadow_color;
