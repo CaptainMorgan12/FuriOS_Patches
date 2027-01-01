@@ -4,6 +4,8 @@ Changes that concern only texts or pictures are not listed.
 
 | Date | Patch | Version | Change |
 |---|---|---|---|
+| 2027-01-01 | phosh-switcher-cards, phosh-home-bar-landscape | 1.9, 1.8 | Fixed: sideways swipes over the cards were often lost or opened the app. They work from everywhere now. Also present in FuriOS |
+| 2027-01-01 | phosh-switcher-cards, phosh-home-bar-landscape | 1.9, 1.8 | A touched card has a frame only around its picture. Fixed: a black band moved up at the start of a swipe |
 | 2026-12-31 | phosh-switcher-cards | 1.8 | Fixed: the top bar and the home bar showed bright wallpaper beside an app while the app switcher opened or closed. Also present in FuriOS |
 | 2026-12-31 | phosh-home-bar-landscape | 1.7 | Fixed: the top bar and the home bar showed bright wallpaper beside an app while the app switcher opened or closed. Also present in FuriOS |
 | 2026-12-31 | keyboard-lower-split | 1.5 | Two icons, "Keyboard original" and "Keyboard split", switch between both keyboards without typing. If one does not start, the other one does |

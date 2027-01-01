@@ -1,0 +1,401 @@
+overview: Swipe between the cards from everywhere, highlight only their thumbnails
+
+HdySwipeTracker decides with the first event of a touch that moves, even by a pixel, whether that's a swipe
+in its direction, and gives up for good otherwise. A thumb rarely starts straight, so many swipes were lost,
+and as the finger was still on the card at the end the app was opened. Hold these events back until the
+direction is clear, and don't take such a touch for a tap. The margin below the cards belongs to the carousel now.
+
+Touching a card focused its button, so its frame and the background of a pressed button showed up around the
+card and below the thumbnail, and stayed there when it was let go. Highlight the thumbnail only: on a tap, when
+the finger rests, and while the card is swiped up. Applies after home-bar-background.patch.
+
+diff --git a/src/activity.c b/src/activity.c
+--- a/src/activity.c
++++ b/src/activity.c
+@@ -17,6 +17,10 @@
+ #include "util.h"
+ #include "app-grid-button.h"
+ 
++#include <handy.h>
++
++#include <float.h>
++
+ /**
+  * PhoshActivity:
+  *
+@@ -77,6 +81,7 @@
+   gboolean         hidden[2];              /* cut off, a whole one is on its way */
+ 
+   gboolean         hovering;
++  gboolean         selected;
+   guint            remove_timeout_id;
+   GtkAllocation    allocation;
+ 
+@@ -256,6 +261,7 @@
+   PhoshActivityPrivate *priv = phosh_activity_get_instance_private (self);
+ 
+   phosh_swipe_away_bin_undo (PHOSH_SWIPE_AWAY_BIN (priv->swipe_bin));
++  phosh_activity_set_selected (self, FALSE);
+ 
+   priv->remove_timeout_id = 0;
+ }
+@@ -276,6 +282,22 @@
+ }
+ 
+ 
++static void
++on_update_swipe (PhoshActivity *self)
++{
++  phosh_activity_set_selected (self, TRUE);
++}
++
++
++static void
++on_end_swipe (PhoshActivity *self, gint64 duration, double to)
++{
++  /* Otherwise it gets closed */
++  if (G_APPROX_VALUE (to, 0.0, FLT_EPSILON))
++    phosh_activity_set_selected (self, FALSE);
++}
++
++
+ static gboolean
+ is_landscape (PhoshActivity *self)
+ {
+@@ -407,13 +429,17 @@
+   gtk_render_background (context, cairo, 0, 0, width, height);
+ 
+   /* Don't show applications behind the lock screen */
+-  if (!is_shown (self) || phosh_shell_get_locked (phosh_shell_get_default ()))
++  if (!is_shown (self) || phosh_shell_get_locked (phosh_shell_get_default ())) {
++    if (priv->selected || gtk_widget_has_focus (priv->button))
++      gtk_render_focus (context, cairo, 0, 0, width, height);
+     return FALSE;
++  }
+ 
+   image_width = cairo_image_surface_get_width (surface);
+   image_height = cairo_image_surface_get_height (surface);
+ 
+   scale = get_scale (self);
++  cairo_save (cairo);
+   cairo_scale (cairo, scale, scale);
+ 
+   x = (width - image_width * scale) / 2.0 / scale;
+@@ -425,6 +451,10 @@
+   draw_rounded_rect (cairo, x, y, image_width, MIN (image_height, height / scale), border_radius);
+   cairo_set_source_surface (cairo, surface, x, y);
+   cairo_fill (cairo);
++  cairo_restore (cairo);
++
++  if (priv->selected || gtk_widget_has_focus (priv->button))
++    gtk_render_focus (context, cairo, 0, 0, width, height);
+ 
+   /* Make sure buttons are over the thumbnail */
+   gtk_widget_set_margin_start (priv->btn_unfullscreen, x * scale);
+@@ -864,6 +894,11 @@
+ 
+   gtk_widget_init_template (GTK_WIDGET (self));
+ 
++  g_object_connect (hdy_swipeable_get_swipe_tracker (HDY_SWIPEABLE (priv->swipe_bin)),
++                    "swapped-object-signal::update-swipe", on_update_swipe, self,
++                    "swapped-object-signal::end-swipe", on_end_swipe, self,
++                    NULL);
++
+   priv->win_height = 300;
+   priv->win_width = 300;
+ }
+@@ -1023,3 +1058,26 @@
+ 
+   return priv->app_info;
+ }
++
++/**
++ * phosh_activity_set_selected:
++ * @self: The activity
++ * @selected: Whether to highlight the activity
++ *
++ * Highlights the activity's thumbnail like when it has the keyboard focus.
++ */
++void
++phosh_activity_set_selected (PhoshActivity *self, gboolean selected)
++{
++  PhoshActivityPrivate *priv;
++
++  g_return_if_fail (PHOSH_IS_ACTIVITY (self));
++  priv = phosh_activity_get_instance_private (self);
++
++  if (priv->selected == selected)
++    return;
++
++  priv->selected = selected;
++  phosh_util_toggle_style_class (GTK_WIDGET (self), "phosh-selected", selected);
++  gtk_widget_queue_draw (priv->preview);
++}
+diff --git a/src/activity.h b/src/activity.h
+--- a/src/activity.h
++++ b/src/activity.h
+@@ -26,6 +26,8 @@
+                                           gboolean settled,
+                                           gboolean retry);
+ gboolean    phosh_activity_has_usable_thumbnail (PhoshActivity *self);
++void        phosh_activity_set_selected (PhoshActivity *self,
++                                         gboolean selected);
+ void        phosh_activity_get_thumbnail_allocation (PhoshActivity *self,
+                                                      GtkAllocation *allocation);
+ gboolean    phosh_activity_get_has_thumbnail (PhoshActivity *self);
+diff --git a/src/overview.c b/src/overview.c
+--- a/src/overview.c
++++ b/src/overview.c
+@@ -70,6 +70,13 @@
+   guint               retry_id;
+   guint               follow_up_id;    /* later thumbnails after a rotation */
+ 
++  PhoshActivity      *touched;         /* the card, weak */
++  guint               touch_id;
++  GdkEventSequence   *touch;           /* on the cards, hasn't moved much yet */
++  double              touch_x;
++  double              touch_y;
++  gboolean            touch_moved;
++
+   int has_activities;
+ } PhoshOverviewPrivate;
+ 
+@@ -95,6 +102,8 @@
+ /* How often and after which time (once, twice, ... this) to try again for a thumbnail that fits */
+ #define RETRY_MAX 5
+ #define RETRY_DELAY_MS 400
++/* A finger that rests on a card for that long isn't about to swipe */
++#define TOUCH_SELECT_MS 200
+ 
+ 
+ static void           on_activity_clicked (PhoshOverview *self, PhoshActivity *activity);
+@@ -371,6 +380,10 @@
+   g_return_if_fail (PHOSH_IS_OVERVIEW (self));
+   g_return_if_fail (PHOSH_IS_ACTIVITY (activity));
+ 
++  /* That was a swipe that ended on the same card */
++  if (priv->touch_moved)
++    return;
++
+   toplevel = phosh_overview_get_toplevel_from_activity (self, activity);
+ 
+   if (toplevel) {
+@@ -986,6 +999,95 @@
+ }
+ 
+ 
++static gboolean
++on_touch_timeout (gpointer data)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (PHOSH_OVERVIEW (data));
++
++  priv->touch_id = 0;
++  if (priv->touched)
++    phosh_activity_set_selected (priv->touched, TRUE);
++
++  return G_SOURCE_REMOVE;
++}
++
++
++static void
++set_touched (PhoshOverview *self, PhoshActivity *activity)
++{
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++
++  g_clear_handle_id (&priv->touch_id, g_source_remove);
++  if (priv->touched)
++    phosh_activity_set_selected (priv->touched, FALSE);
++
++  g_set_weak_pointer (&priv->touched, activity);
++  if (activity)
++    priv->touch_id = g_timeout_add (TOUCH_SELECT_MS, on_touch_timeout, self);
++}
++
++
++/* The carousel and the cards decide with the first event of a touch that moves, how little ever, whether
++ * it's a swipe in their direction. A thumb rarely starts straight, and there's no way back from that.
++ * So don't let them know until the direction is clear. */
++static gboolean
++on_captured_event (GtkWidget *widget, GdkEvent *event)
++{
++  PhoshOverview *self = PHOSH_OVERVIEW (widget);
++  PhoshOverviewPrivate *priv = phosh_overview_get_instance_private (self);
++  GtkWidget *carousel = GTK_WIDGET (priv->carousel_running_activities);
++  GtkWidget *target, *activity;
++
++  switch ((int) event->type) {
++  case GDK_BUTTON_PRESS:
++    priv->touch_moved = FALSE;
++    break;
++  case GDK_TOUCH_BEGIN:
++    priv->touch_moved = FALSE;
++    target = gtk_get_event_widget (event);
++    if (target && (target == carousel || gtk_widget_is_ancestor (target, carousel))) {
++      priv->touch = event->touch.sequence;
++      priv->touch_x = event->touch.x_root;
++      priv->touch_y = event->touch.y_root;
++      activity = gtk_widget_get_ancestor (target, PHOSH_TYPE_ACTIVITY);
++      set_touched (self, activity ? PHOSH_ACTIVITY (activity) : NULL);
++    }
++    break;
++  case GDK_TOUCH_UPDATE:
++    if (!priv->touch || event->touch.sequence != priv->touch)
++      break;
++
++    if (!gtk_drag_check_threshold (widget, priv->touch_x, priv->touch_y,
++                                   event->touch.x_root, event->touch.y_root))
++      return GDK_EVENT_STOP;
++
++    priv->touch = NULL;
++    priv->touch_moved = TRUE;
++    set_touched (self, NULL);
++    break;
++  case GDK_TOUCH_END:
++    if (!priv->touch || event->touch.sequence != priv->touch)
++      break;
++
++    /* A tap, keep it highlighted until the overview is folded */
++    priv->touch = NULL;
++    g_clear_handle_id (&priv->touch_id, g_source_remove);
++    on_touch_timeout (self);
++    break;
++  case GDK_TOUCH_CANCEL:
++    if (priv->touch) {
++      priv->touch = NULL;
++      set_touched (self, NULL);
++    }
++    break;
++  default:
++    break;
++  }
++
++  return GDK_EVENT_PROPAGATE;
++}
++
++
+ static void
+ phosh_overview_dispose (GObject *object)
+ {
+@@ -993,6 +1095,8 @@
+ 
+   g_clear_handle_id (&priv->retry_id, g_source_remove);
+   g_clear_handle_id (&priv->follow_up_id, g_source_remove);
++  g_clear_handle_id (&priv->touch_id, g_source_remove);
++  g_clear_weak_pointer (&priv->touched);
+ 
+   G_OBJECT_CLASS (phosh_overview_parent_class)->dispose (object);
+ }
+@@ -1115,6 +1219,8 @@
+   priv->has_activities = -1;
+   priv->retries = RETRY_MAX;
+   gtk_widget_init_template (GTK_WIDGET (self));
++  /* What _gtk_widget_set_captured_event_handler () does, that's not public. Same as in libhandy. */
++  g_object_set_data (G_OBJECT (self), "captured-event-handler", on_captured_event);
+ 
+   priv->app_tracker = phosh_shell_get_app_tracker (shell);
+   /* Allow it to be empty for tests */
+@@ -1144,6 +1250,7 @@
+   g_return_if_fail (PHOSH_IS_OVERVIEW (self));
+   priv = phosh_overview_get_instance_private (self);
+ 
++  set_touched (self, NULL);
+   priv->retries = 0;
+   if (priv->activity) {
+     gtk_widget_grab_focus (GTK_WIDGET (priv->activity));
+diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
+--- a/src/stylesheet/common.css
++++ b/src/stylesheet/common.css
+@@ -298,13 +298,25 @@
+   padding: 0px;
+ }
+ 
+-phosh-activity > widget > button:hover {
++/* The states of any other button would show up below the thumbnail */
++phosh-activity > widget > button:hover,
++phosh-activity > widget > button:active,
++phosh-activity > widget > button:hover:active,
++phosh-activity > widget > button:focus,
++phosh-activity > widget > button:focus:hover,
++phosh-activity > widget > button:focus:active {
+   background: none;
++  box-shadow: none;
++  outline: none;
+ }
+ 
+-phosh-activity > widget > button:focus {
+-  box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
+-  outline: none;
++/* Around the thumbnail, not the icon below it */
++phosh-activity.phosh-selected .phosh-drawingarea,
++phosh-activity > widget > button:focus .phosh-drawingarea {
++  outline: 2px solid @theme_selected_bg_color;
++  outline-offset: -2px;
++  /* The corners of the thumbnail are scaled */
++  -gtk-outline-radius: 4px;
+ }
+ 
+ phosh-activity box button {
+diff --git a/src/stylesheet/common-furios.css b/src/stylesheet/common-furios.css
+--- a/src/stylesheet/common-furios.css
++++ b/src/stylesheet/common-furios.css
+@@ -358,13 +358,25 @@
+   padding: 0px;
+ }
+ 
+-phosh-activity > widget > button:hover {
++/* The states of any other button would show up below the thumbnail */
++phosh-activity > widget > button:hover,
++phosh-activity > widget > button:active,
++phosh-activity > widget > button:hover:active,
++phosh-activity > widget > button:focus,
++phosh-activity > widget > button:focus:hover,
++phosh-activity > widget > button:focus:active {
+   background: none;
++  box-shadow: none;
++  outline: none;
+ }
+ 
+-phosh-activity > widget > button:focus {
+-  box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
+-  outline: none;
++/* Around the thumbnail, not the icon below it */
++phosh-activity.phosh-selected .phosh-drawingarea,
++phosh-activity > widget > button:focus .phosh-drawingarea {
++  outline: 2px solid @theme_selected_bg_color;
++  outline-offset: -2px;
++  /* The corners of the thumbnail are scaled */
++  -gtk-outline-radius: 6px;
+ }
+ 
+ phosh-activity box button {
+diff --git a/src/ui/activity.ui b/src/ui/activity.ui
+--- a/src/ui/activity.ui
++++ b/src/ui/activity.ui
+@@ -4,6 +4,8 @@
+   <template class="PhoshActivity" parent="GtkEventBox">
+     <property name="visible">1</property>
+     <property name="can-focus">1</property>
++    <!-- Not on the carousel, so that it gets the touches there -->
++    <property name="margin-bottom">6</property>
+     <child>
+       <object class="PhoshSwipeAwayBin" id="swipe_bin">
+         <property name="visible">1</property>
+@@ -14,6 +16,7 @@
+           <object class="GtkButton" id="button">
+             <property name="visible">1</property>
+             <property name="can-focus">1</property>
++            <property name="focus-on-click">0</property>
+             <signal name="clicked" handler="clicked_cb" swapped="true"/>
+             <child>
+               <object class="GtkOverlay">
+diff --git a/src/ui/overview.ui b/src/ui/overview.ui
+--- a/src/ui/overview.ui
++++ b/src/ui/overview.ui
+@@ -10,7 +10,6 @@
+         <signal name="notify::n-pages" handler="on_n_pages_changed" object="PhoshOverview" swapped="yes"/>
+         <signal name="page-changed" handler="on_page_changed" object="PhoshOverview" swapped="yes"/>
+         <property name="spacing">18</property>
+-        <property name="margin-bottom">6</property>
+         <property name="hexpand">1</property>
+         <property name="vexpand">1</property>
+         <property name="reveal-duration">200</property>

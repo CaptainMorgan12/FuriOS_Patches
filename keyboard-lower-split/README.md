@@ -115,7 +115,7 @@ The original files come back, and the keyboard is restarted. `sh patch.sh status
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
-| 1.5 | Not tested | Both icons, tapped as a user without rights in the system: switch, restart, saved original deleted, program damaged, FuriOS update, `undo`. 27 of 27 |
+| 1.5 | 2026-12-31: both icons switch the keyboard | Both icons, tapped as a user without rights in the system: switch, restart, saved original deleted, program damaged, FuriOS update, `undo`. 27 of 27 |
 | 1.4 | Not tested | No language set, first opening, landscape and portrait: English (1.3: terminal layout). Suggestions work. Layout and open keyboard stay at a turn in GNOME Console |
 | 1.3 | 2026-12-30: an open keyboard stays open in the terminal | GNOME Console 51~rc, one turn there and back: open and closed state stay, also the chosen layout |
 | 1.3, closing | - | Closes as before: another app in front, text field left, by hand right after a turn |
@@ -131,7 +131,7 @@ The original files come back, and the keyboard is restarted. `sh patch.sh status
 - The chosen layout and every single terminal key were tested with builds before the final 1.2.
 - The icons were tested with systemd 262, both keyboards and a display without a window. The original keyboard looks the same with the files of this patch, in five layouts.
 
-**Not tested:** 1.4 and 1.5 on the phone, and the number pad and PIN fields one by one there. The 280 combinations and Stevia's tests were not repeated with 1.2 to 1.5.
+**Not tested:** on the phone, the first opening without a language, the cases of 1.5 in which a keyboard does not start, and the number pad and PIN fields one by one. The 280 combinations and Stevia's tests were not repeated with 1.2 to 1.5.
 
 ## Environment
 

@@ -22,7 +22,7 @@
 
 Portrait is unchanged. The patch is a workaround: other controls at the long edges stay affected.
 
-It contains [phosh-switcher-cards](../phosh-switcher-cards/) 1.8 and takes its place, because both replace `/usr/libexec/phosh`. Each one installs over the other, no undo needed. Holding the home bar over an Android app does not open the keyboard, because Android has its own.
+It contains [phosh-switcher-cards](../phosh-switcher-cards/) 1.9 and takes its place, because both replace `/usr/libexec/phosh`. Each one installs over the other, no undo needed. Holding the home bar over an Android app does not open the keyboard, because Android has its own.
 
 ## Install
 
@@ -57,7 +57,8 @@ If the screen stays black, the phone alone has no proven way back. The section "
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
-| 1.7 | - | Bars fade together with the app, in portrait and landscape: see phosh-switcher-cards 1.8 |
+| 1.8 | - | Swipes over the cards, black band above the home bar: see phosh-switcher-cards 1.9 |
+| 1.7 | 2026-12-31: bars and app fade together | See phosh-switcher-cards 1.8 |
 | 1.6 | 2026-12-31: cards are filled while the keyboard is open | See phosh-switcher-cards 1.7 |
 | 1.5 | 2026-12-31: password prompt opens the keyboard; app switcher, search, change to an Android app, lock and unlock. Found: empty part of the cards | Password prompt after a typed PIN: the keyboard opens. In landscape, the field is in sight above the split keyboard. More: phosh-switcher-cards 1.6 |
 | 1.4 | 2026-12-30: app switcher, home bar and screen rotation | See phosh-switcher-cards 1.5 |
@@ -66,7 +67,7 @@ If the screen stays black, the phone alone has no proven way back. The section "
 | 1.0 | 2026-12-28: holding the home bar in landscape works better | Turn, lock screen and app switcher, with a bar of 42 px |
 | `patch.sh` | `install` | `install`, update, `undo` |
 
-**Not tested:** on a phone, the changes of 1.7, the cards at the moment the keyboard closes, a touch on the password field, the prompt in landscape and the Wi-Fi prompt. Also the higher bar with the glove mode on.
+**Not tested:** on a phone, the changes of 1.8, the cards at the moment the keyboard closes, a touch on the password field, the prompt in landscape and the Wi-Fi prompt. Also the higher bar with the glove mode on.
 
 ## Environment
 
@@ -79,7 +80,7 @@ If the screen stays black, the phone alone has no proven way back. The section "
 
 ## For maintainers
 
-`prebuilt/phosh` is built from this source plus thirteen diffs. The first twelve are those of [phosh-switcher-cards](../phosh-switcher-cards/README.md#for-maintainers), in the same order. The last one is [`home-bar-landscape.patch`](patches/home-bar-landscape.patch):
+`prebuilt/phosh` is built from this source plus 15 diffs. The first 14 are those of [phosh-switcher-cards](../phosh-switcher-cards/README.md#for-maintainers), in the same order. The last one is [`home-bar-landscape.patch`](patches/home-bar-landscape.patch):
 
 - `src/home.c`: the height of the bar follows the shape of the surface in `on_configure_event()`. Margin, exclusive zone and progress use it instead of `PHOSH_HOME_BAR_HEIGHT`. The offset is a constant in `src/home.h`.
 - `src/shell.c`: usable area in landscape.

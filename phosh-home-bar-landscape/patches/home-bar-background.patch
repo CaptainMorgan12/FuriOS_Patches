@@ -1,0 +1,50 @@
+home: No background for the bar unless there's a window behind it
+
+The bar is solid as long as the overview is folded, and phoc moves it with the first pixels of a swipe.
+Until it's redrawn a black band moves up with it for some frames. The background at the bottom of the
+stack has the color of the bars behind them, so the bar only needs its own over fullscreen windows and
+those that aren't maximized. Applies after bars-fade.patch.
+
+diff --git a/src/home.c b/src/home.c
+--- a/src/home.c
++++ b/src/home.c
+@@ -96,6 +96,17 @@
+ G_DEFINE_TYPE (PhoshHome, phosh_home, PHOSH_TYPE_DRAG_SURFACE);
+ 
+ 
++/* The background at the bottom of the stack has the color of the bars behind them. The bar only needs
++ * its own if there's a window in between. It would move along when a drag starts until it's redrawn. */
++static gboolean
++has_window_behind_bar (PhoshHome *self)
++{
++  PhoshToplevel *toplevel = phosh_overview_get_focused_toplevel (self->overview);
++
++  return toplevel && (phosh_toplevel_is_fullscreen (toplevel) || !phosh_toplevel_is_maximized (toplevel));
++}
++
++
+ static void
+ phosh_home_update_home_bar (PhoshHome *self)
+ {
+@@ -106,7 +117,8 @@
+   gtk_revealer_set_reveal_child (GTK_REVEALER (self->rev_powerbar), reveal);
+ 
+   if (self->use_background)
+-    solid = !!(self->state == PHOSH_HOME_STATE_FOLDED && drag_state != PHOSH_DRAG_SURFACE_STATE_DRAGGED);
++    solid = !!(self->state == PHOSH_HOME_STATE_FOLDED && drag_state != PHOSH_DRAG_SURFACE_STATE_DRAGGED &&
++               has_window_behind_bar (self));
+ 
+   phosh_util_toggle_style_class (self->evbox_home_bar, "p-solid", solid);
+ }
+@@ -769,6 +781,11 @@
+                            self,
+                            G_CONNECT_SWAPPED);
+   on_theme_name_changed (self, NULL, phosh_shell_get_style_manager (shell));
++
++  g_object_connect (phosh_shell_get_toplevel_manager (shell),
++                    "swapped-object-signal::toplevel-added", phosh_home_update_home_bar, self,
++                    "swapped-object-signal::toplevel-changed", phosh_home_update_home_bar, self,
++                    NULL);
+ }
+ 
+ 
