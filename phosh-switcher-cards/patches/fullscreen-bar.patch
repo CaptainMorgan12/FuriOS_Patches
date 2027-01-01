@@ -1,0 +1,93 @@
+home: No background for the bar over fullscreen windows either
+
+phoc reveals the bar over a fullscreen window with the first touch at the edge and moves it with the swipe.
+Its background was there until phosh had redrawn it, and moved up as a black band meanwhile. All windows of
+Android are fullscreen here. Only draw the line, with a soft shadow in the color of the background so that
+it's visible on any color. Applies after card-touch.patch.
+
+diff --git a/src/home.c b/src/home.c
+--- a/src/home.c
++++ b/src/home.c
+@@ -97,30 +97,26 @@
+ 
+ 
+ /* The background at the bottom of the stack has the color of the bars behind them. The bar only needs
+- * its own if there's a window in between. It would move along when a drag starts until it's redrawn. */
+-static gboolean
+-has_window_behind_bar (PhoshHome *self)
+-{
+-  PhoshToplevel *toplevel = phosh_overview_get_focused_toplevel (self->overview);
+-
+-  return toplevel && (phosh_toplevel_is_fullscreen (toplevel) || !phosh_toplevel_is_maximized (toplevel));
+-}
+-
+-
++ * its own if there's a window in between. It would move along when a drag starts until it's redrawn,
++ * so over fullscreen windows there's only the line, with a shadow to be seen on any color. */
+ static void
+ phosh_home_update_home_bar (PhoshHome *self)
+ {
+-  gboolean reveal, solid = TRUE;
++  PhoshToplevel *toplevel = phosh_overview_get_focused_toplevel (self->overview);
++  gboolean reveal, fullscreen = FALSE, solid = TRUE;
+   PhoshDragSurfaceState drag_state = phosh_drag_surface_get_drag_state (PHOSH_DRAG_SURFACE (self));
+ 
+   reveal = !(self->state == PHOSH_HOME_STATE_UNFOLDED);
+   gtk_revealer_set_reveal_child (GTK_REVEALER (self->rev_powerbar), reveal);
+ 
+-  if (self->use_background)
+-    solid = !!(self->state == PHOSH_HOME_STATE_FOLDED && drag_state != PHOSH_DRAG_SURFACE_STATE_DRAGGED &&
+-               has_window_behind_bar (self));
++  if (self->use_background) {
++    fullscreen = toplevel && phosh_toplevel_is_fullscreen (toplevel);
++    solid = self->state == PHOSH_HOME_STATE_FOLDED && drag_state != PHOSH_DRAG_SURFACE_STATE_DRAGGED &&
++      toplevel && !fullscreen && !phosh_toplevel_is_maximized (toplevel);
++  }
+ 
+   phosh_util_toggle_style_class (self->evbox_home_bar, "p-solid", solid);
++  phosh_util_toggle_style_class (self->home_bar, "p-fullscreen", fullscreen);
+ }
+ 
+ 
+diff --git a/src/stylesheet/common.css b/src/stylesheet/common.css
+--- a/src/stylesheet/common.css
++++ b/src/stylesheet/common.css
+@@ -261,6 +261,17 @@
+   transition: 400ms ease;
+ }
+ 
++/* The line with a soft shadow, that's made of its left end, its right end and what's in between */
++.p-fullscreen #powerbar {
++  background-image: -gtk-recolor(url('resource:///mobi/phosh/icons/scalable/status/input-powerbar-symbolic.svg')),
++                    radial-gradient(circle 6px at 6px 6px, alpha(@phosh_bg_color, .45) 30%, alpha(@phosh_bg_color, 0)),
++                    radial-gradient(circle 6px at 0px 6px, alpha(@phosh_bg_color, .45) 30%, alpha(@phosh_bg_color, 0)),
++                    linear-gradient(to bottom, alpha(@phosh_bg_color, 0), alpha(@phosh_bg_color, .45) 35%,
++                                    alpha(@phosh_bg_color, .45) 65%, alpha(@phosh_bg_color, 0));
++  background-size: 150px 15px, 6px 12px, 6px 12px, 144px 12px;
++  background-position: center, 22px center, 172px center, 28px center;
++}
++
+ .p-active #powerbar {
+    opacity: 0.5;
+ }
+diff --git a/src/stylesheet/common-furios.css b/src/stylesheet/common-furios.css
+--- a/src/stylesheet/common-furios.css
++++ b/src/stylesheet/common-furios.css
+@@ -321,6 +321,17 @@
+   transition: 400ms ease;
+ }
+ 
++/* The line with a soft shadow, that's made of its left end, its right end and what's in between */
++.p-fullscreen #powerbar {
++  background-image: -gtk-recolor(url('resource:///mobi/phosh/icons/scalable/status/input-powerbar-symbolic.svg')),
++                    radial-gradient(circle 6px at 6px 6px, alpha(@phosh_bg_color, .45) 30%, alpha(@phosh_bg_color, 0)),
++                    radial-gradient(circle 6px at 0px 6px, alpha(@phosh_bg_color, .45) 30%, alpha(@phosh_bg_color, 0)),
++                    linear-gradient(to bottom, alpha(@phosh_bg_color, 0), alpha(@phosh_bg_color, .45) 35%,
++                                    alpha(@phosh_bg_color, .45) 65%, alpha(@phosh_bg_color, 0));
++  background-size: 150px 15px, 6px 12px, 6px 12px, 144px 12px;
++  background-position: center, 22px center, 172px center, 28px center;
++}
++
+ .p-active #powerbar {
+    opacity: 0.5;
+ }

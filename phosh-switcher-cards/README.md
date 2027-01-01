@@ -71,7 +71,7 @@ If all is well, stop it with `sudo systemctl stop phosh-undo.timer`. Otherwise t
 - The part of a window that does not fit on the screen is cut off on the card too. About 310 points are free in landscape. Usage needs 360, Software 400, and the form for a new contact about 650.
 - An app without a picture for the current direction shows only its icon until the keyboard closes, for example if it started while the keyboard was open.
 - When the keyboard closes, the app switcher stays small for a moment. Its upper part can be missing in one frame. FuriOS has both effects too.
-- Over fullscreen and Android apps, the black background of the home bar moves up for two to four frames at the start of a swipe, as on FuriOS.
+- Over fullscreen and Android apps, the home bar is only a line with a soft shadow. Pulled out from the top edge, the top bar has its background there, the home bar does not.
 - A touch that moves more than 8 points no longer opens a card. On FuriOS the limit is 16 points.
 - With the setting `glass-theme` of FuriOS, the bars beside an app no longer have a tint of the wallpaper.
 - A web page inside an app can be shown on the card in the size it had before the turn.
@@ -86,6 +86,7 @@ The versions since 1.4 ran on the phone as part of phosh-home-bar-landscape, whi
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
+| 1.10, black band above the home bar over a dark and a white fullscreen app, 40 swipes, both directions | - | 0 of 40 (1.9: 40 of 40, for 74 to 212 ms) |
 | 1.9, thumb-like swipes over the cards: slow, slanted start, arc of 10 to 20 degrees | 2027-01-01: more reliable (home bar 1.8) | Portrait: 59 of 59 follow, none opens an app (1.8: 12, 7). Landscape: 32 of 32, none (1.8: 8, 12) |
 | 1.9, card swiped up in the same way | - | Closed 4 of 4 (1.8: 3 of 4) |
 | 1.9, black band above the home bar, 20 short swipes, both directions | 2027-01-01: no band, no grey strip below a touched card (home bar 1.8) | 0 of 20 (1.8: 20 of 20) |
@@ -112,9 +113,9 @@ The versions since 1.4 ran on the phone as part of phosh-home-bar-landscape, whi
 
 The test of half turned cards was made before the last change of 1.4, which only concerns the keyboard.
 
-**Not tested:** the program in this folder on a phone, the home bar with `glass-theme`, on a phone the cards at the moment the keyboard closes, a touch on the password field and the prompt in landscape on a phone, the prompts for Wi-Fi and administrator rights, a hardware keyboard.
+**Not tested:** the program in this folder and the change of 1.10 on a phone, the home bar with `glass-theme`, on a phone the cards at the moment the keyboard closes, a touch on the password field and the prompt in landscape on a phone, the prompts for Wi-Fi and administrator rights, a hardware keyboard.
 
-Most tests on the PC used the program of phosh-home-bar-landscape, with the same code. The one in this folder passed the tests of 1.9 in portrait: swipes from three places and the black band.
+Most tests on the PC used the program of phosh-home-bar-landscape, with the same code. The one in this folder passed the tests of 1.9 and 1.10 in portrait: swipes from three places and the black band.
 
 ## Environment
 
@@ -127,7 +128,7 @@ Most tests on the PC used the program of phosh-home-bar-landscape, with the same
 
 ## For maintainers
 
-`prebuilt/phosh` is built from this source plus 14 diffs, in this order:
+`prebuilt/phosh` is built from this source plus 15 diffs, in this order:
 
 1. [`overview-refresh.patch`](patches/overview-refresh.patch): `on_toplevel_changed()` in `src/overview.c` ignores changes while the overview is open, although the first picture was taken before the app had redrawn.
 2. [`rotation-lock.patch`](patches/rotation-lock.patch): `on_lockscreen_manager_locked()` in `src/rotation-manager.c` does not reset `prelock_transform`. An old value survives an unlock with automatic rotation.
@@ -143,5 +144,6 @@ Most tests on the PC used the program of phosh-home-bar-landscape, with the same
 12. [`bars-fade.patch`](patches/bars-fade.patch) (1.8): `phosh_background_draw()` in `src/background.c` painted the wallpaper behind the bars too. The background of the app switcher fades above that, but the bars switch between solid and transparent. Now the color of the bars is there.
 13. [`home-bar-background.patch`](patches/home-bar-background.patch) (1.9): the home bar in `src/home.c` has a background only over fullscreen windows and those that are not maximized. Elsewhere number 12 already provides the color.
 14. [`card-touch.patch`](patches/card-touch.patch) (1.9): `HdySwipeTracker` in libhandy decides by the first movement, even of 1 px, and gives up for good. `src/overview.c` holds these events back until the touch has moved 8 points. `src/activity.c` draws the frame around the picture.
+15. [`fullscreen-bar.patch`](patches/fullscreen-bar.patch) (1.10): phoc shows the home bar over a fullscreen window and moves it before phosh has drawn it again. So it has no background there either.
 
 Upstream phosh has the code of 1 to 3 too. These three diffs also apply to 0.59.0 and to upstream main (8aea911, 2026-12-24). [phosh-rotation-fixes](../phosh-rotation-fixes/) has the results with 0.59.0. There, `switcher-cards.patch` needs a small change in `phosh_activity_set_thumbnail()`. The others were not tried.
