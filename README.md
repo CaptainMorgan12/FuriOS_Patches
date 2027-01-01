@@ -155,7 +155,7 @@ The README of every folder lists its tests. "Emulated" means that the programs o
 | Script | FLX1s | PC (emulated) |
 |---|---|---|
 | `patch.sh` | `install` of all in earlier versions, except phosh-switcher-cards, phosh-rotation-fixes, weather-landscape and firefox-landscape-tabs | `install` and `undo` of all |
-| `patches.sh` 2.1 | - | `u` from the version before, removal, ten entries on a narrow screen |
+| `patches.sh` 2.1 | 2026-12-31: `u`, then a restart | `u` from the version before, removal, ten entries on a narrow screen |
 | `patches.sh` 2.0 | The table, with everything installed | New, partly installed, older and damaged files, Android on, removal of every number |
 | `patches.sh` 1.2 | `a`, and installing by number | - |
 

@@ -123,7 +123,7 @@ The original files come back, and the keyboard is restarted. `sh patch.sh status
 | 1.1, background | 2026-12-30: not visible when closing (before: 8 of 13 in a recording) | Closing: 0 of 20 (1.0 and FuriOS: 5 of 5). Suggestions off: 0 of 10 (5 of 5) |
 | 1.1, layouts | - | 280 combinations of direction, layout, suggestions and field type: no empty bar, nothing covered |
 | 1.0 | 2026-12-28: letters, emoji, terminal, turn | Stevia's own tests: 75 of 75 |
-| `patch.sh` | `install` of 1.0; later files put in place by hand | `install`, update, `undo` |
+| `patch.sh` | `install` of 1.0, and on 2026-12-31 of 1.5 with the menu. 1.1 to 1.3 were put in place by hand | `install`, update, `undo` |
 
 - The 280 combinations ran with the build before the final 1.1. One fault was found and corrected, and 9 states were repeated. The final program passed 17 steps.
 - That build passed 74 of 75 of Stevia's tests. The last one needs data for Malayalam that was missing on the PC.
