@@ -8,7 +8,7 @@
 - lean-wallpapers, which contains no pictures
 - the recordings in `media/`
 
-The recordings show the interface of phosh, with apps drawn for this project. `media/firefox-tabs.png` shows Firefox (MPL-2.0) with test pages made for this project. The pictures of the keyboard (`media/keyboard*.png`) were drawn with Stevia (GPL-3.0-or-later). The app in them is a stand-in made for this project.
+The recordings show the interface of phosh, with apps drawn for this project. `media/firefox-tabs.png` shows Firefox (MPL-2.0) with test pages made for this project. The pictures of the keyboard (`media/keyboard*.png`, `media/cursor-above-keyboard.png`) were drawn with Stevia (GPL-3.0-or-later). The app in them is a stand-in made for this project.
 
 `LICENSE` does **not** cover the diffs in `patches/` and the programs in `prebuilt/`. They stay under the licence of the project they come from. The texts are in [LICENSES](LICENSES/).
 

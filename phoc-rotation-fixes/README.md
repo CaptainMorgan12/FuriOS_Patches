@@ -1,10 +1,15 @@
 # phoc-rotation-fixes
 
-The screen turns without black areas. Panels no longer sweep over it, and no bars stay over Android apps.
+The text cursor stays visible above the on-screen keyboard. The screen turns without black areas, panels no longer sweep over it, and no bars stay over Android apps.
 
 **Works on:** FuriPhone FLX1s with FuriOS only. Not tested on other phones with Phosh, such as the Librem 5 or the PinePhone.
 
-**Problem:** phoc, the display server of the phone, shows the turned screen before its content is redrawn. It also moves panels that should stay hidden.
+**Problem:** phoc is the display server of the phone.
+
+- It shows the turned screen before its content is redrawn, and it moves panels that should stay hidden.
+- It makes a window smaller when the keyboard opens. Most toolkits do not scroll to the text cursor then, and in landscape many windows need more height than is left. The keyboard then hides the cursor.
+
+## Turning the screen
 
 | | Without it | With it |
 |---|---|---|
@@ -24,6 +29,40 @@ The screen turns without black areas. Panels no longer sweep over it, and no bar
 - One swipe also opens the app switcher over full-screen videos in Linux apps. The top edge works as before: a touch shows the bars, and a touch in the app hides them.
 - The last picture stays for 1 second at most. This happens if a program hangs, or if the phone is turned back and forth quickly. The log then says "didn't adjust to the rotated output in time".
 - If a chosen Android app does not draw within 1 second, its old picture appears as before.
+
+## Text cursor and keyboard
+
+| Keyboard open | Without it | With it |
+|---|---|---|
+| GTK4: text, text editor, long forms | The cursor is hidden after opening or turning | Visible |
+| GTK4: windows that need more height than is left in landscape, for example the form for a new contact | Hidden, also while typing | Visible |
+| GTK3: long forms | Hidden, also while typing | Visible from the first letter on |
+| A mail app (GTK3, WebKitGTK) in landscape | Hidden. The last line cannot be reached | Visible up to about 25 lines. Pulling reaches the last line |
+| Firefox, scrolled web pages | Sometimes hidden until a letter is typed | Unchanged |
+| Terminal, Android apps, full-screen windows | - | Unchanged |
+
+![A text in landscape and a form in portrait with the keyboard open. Left: the cursor is hidden behind the keyboard. Right: it is visible above the keyboard](../media/cursor-above-keyboard.png)
+
+*Drawn on a PC that emulates the phone, with test apps.*
+
+- The app has 0.1 seconds to scroll by itself. If the keyboard still hides the cursor, the window moves up as far as needed. It moves back when the keyboard closes.
+- A window that is taller than the screen can be pulled up and down with the finger, also without the keyboard. The window moves first, then its content scrolls.
+- A pulled window stays in place until the cursor moves.
+
+**Switching it off:** add these lines to `/etc/phosh/phoc.ini` and restart the phone.
+
+```ini
+[core]
+cursor-above-osk=false
+```
+
+To leave out single apps, use this line instead. It replaces the preset, which contains only the two entries for Firefox:
+
+```ini
+cursor-above-osk-except=firefox*, org.mozilla.firefox*, <app id>
+```
+
+Remove these lines before an undo. FuriLabs' phoc does not know them and writes an error to its log.
 
 The patch replaces one program, `/usr/bin/phoc`.
 
@@ -57,6 +96,10 @@ If all is well, stop it with `sudo systemctl stop phoc-undo.timer`. Otherwise th
 
 ## Limits
 
+- While a window is moved up, its title bar is out of sight. It comes back when the keyboard closes or the window is pulled down.
+- Mails with more than about 25 lines report a wrong place of the cursor. Pull the window with the finger then.
+- Firefox and scrolled web pages report a wrong place too. Firefox is left out, so its window cannot be pulled either.
+- With the keyboard open, a window can be pulled beyond its text.
 - Linux apps in full-screen mode can still show black areas.
 - If a finger rests on the home bar during a turn, the panel still slides once.
 - An update of `phoc` replaces the program, and the old faults return. Run `status`, then `install` again. `dpkg -V phoc` reports the file as changed.
@@ -66,14 +109,24 @@ If all is well, stop it with `sudo systemctl stop phoc-undo.timer`. Otherwise th
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
+| 1.5, cursor | 2027-01-01: text in landscape in sight above the keyboard, window pulled to its last line, app switcher, normal use for some hours | Table below |
+| 1.5, turn | - | With the build before the final one: no black areas in 36 turns, late Android app 0 of 24, as with 1.4 |
 | 1.4 | 2026-12-30: screen rotation, app switcher and home bar | A chosen Android app with its old picture: 0 of 12 (before: 12 of 12, for about 130 ms) |
-| 1.3 | 2026-12-29: no flashes at a turn | - |
-| 1.0 to 1.2 | 2026-12-24 to 28: home screen, Linux and Android apps, app switcher, quick settings, lock screen, turn with the keyboard open | Black areas, measured with a build for the PC and phosh 0.59 |
+| 1.0 to 1.3 | 2026-12-24 to 29: home screen, Linux and Android apps, quick settings, lock screen, turn with the keyboard open | Black areas, measured with a build for the PC and phosh 0.59 |
 | `patch.sh` | `install` | `install`, update, `undo` |
 
-On the PC, phoc draws in software.
+| Cursor visible; five states for each app, such as keyboard open, turned, letter typed | 1.4 | 1.5 |
+|---|---|---|
+| GTK4, six apps | 15 of 30 | 30 of 30 |
+| GTK3, form and mail form | 4 of 10 | 8 of 10 |
+| Mail form with WebKitGTK, two lengths | 4 of 10 | 10 of 10 |
+| Web pages with WebKitGTK, two | 8 of 10 | 8 of 10 |
+| Firefox | 2 of 5 | 2 of 5 |
 
-**Not tested:** on the phone, the moment in which an Android app comes to the front was not looked at on its own.
+- The cursor was measured with a build of the same source for the PC. The program in this folder started there, moved a window, turned and closed the keyboard.
+- The mail app was tested on the PC with up to 24 lines, written one by one in landscape.
+
+**Not tested:** two displays, scales other than 200 %, the lock screen with a moved window, marking text in a pulled window, a turn with a pulled window, reading long mails. On the phone, the moment in which an Android app comes to the front was not looked at on its own.
 
 ## Environment
 
@@ -87,7 +140,7 @@ On the PC, phoc draws in software.
 
 ## For maintainers
 
-`prebuilt/phoc` is built from this source plus six diffs, in this order:
+`prebuilt/phoc` is built from this source plus seven diffs, in this order:
 
 1. [`thumbnail.patch`](patches/thumbnail.patch): in `src/render.c`, `view_render_to_buffer_iterator()`, a second `wlr_matrix_project_box()` overwrites the matrix with the surface's `buffer_transform`. Only the versions of FuriLabs and Droidian have this code.
 2. [`panel-flash.patch`](patches/panel-flash.patch): a new folded margin starts a slide although nothing moves. See `draggable_layer_surface_handle_commit()` in `src/layer-shell-effects.c` and `arrange_layer()` in `src/layer-shell.c`.
@@ -95,6 +148,17 @@ On the PC, phoc draws in software.
 4. [`fullscreen-bars.patch`](patches/fullscreen-bars.patch) (1.3): the first swipe drags the home bar over full-screen apps too, and the bar is hidden when it is folded again.
 5. [`android-turn.patch`](patches/android-turn.patch) (1.3): an Android app can draw one more frame for the old direction. The patch keeps the last frame until the buffer transform fits, for 250 ms at most.
 6. [`android-front.patch`](patches/android-front.patch) (1.4): the buffer transform of an Android window follows every turn, so it does not show whether the content is old. The patch remembers for which rotation a window last drew. It leaves the window out until there is a new buffer, for 1000 ms at most. See `src/output.c`, `src/render.c` and `src/xdg-surface.c`.
+7. [`cursor-above-osk.patch`](patches/cursor-above-osk.patch) (1.5): phoc ignored the place of the cursor that apps report with `set_cursor_rectangle` (text-input). The new file `src/osk-shift.c` uses it. The patch also changes 11 existing files.
+
+Rules in `src/osk-shift.c`:
+
+- After the keyboard opens or the phone turns, the check waits 100 ms, once. If the reported cursor is still covered, the window gets its full height back and slides up in 150 ms.
+- A report that cannot be right is ignored, for example one more than 40 points below the finger that has just tapped.
+- If less than half of the window is in sight, the place of the text field or of the last tap is used instead.
+- A finger that scrolls moves the window first, until its edge is in sight. A long press or a sideways movement does not count.
+- Left out are full-screen windows, windows that are not maximized, windows with scale-to-fit, and the app ids `andromeda*`, `waydroid*` and those in `phoc.ini`.
+
+Related: phoc issue [94](https://gitlab.gnome.org/World/Phosh/phoc/-/issues/94), open since 2019, about windows that should not be resized for the keyboard. The report of WebKitGTK is wrong in scrolled pages, WebKit bug [324091](https://bugs.webkit.org/show_bug.cgi?id=324091). Not offered to phoc yet.
 
 Newer versions of phoc:
 

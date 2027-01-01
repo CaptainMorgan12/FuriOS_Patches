@@ -1,6 +1,6 @@
 # FuriOS_Patches
 
-Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the screen turns without glitches, and the keyboard leaves more room for the text. Mobile signal and Wi-Fi work reliably, and Firefox shows more of a website in landscape.
+Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the screen turns without glitches, and the keyboard leaves more room for the text without hiding the cursor. Mobile signal and Wi-Fi work reliably, and Firefox shows more of a website in landscape.
 
 ![The app switcher while the phone is turned to landscape and back, before and after the patches, 10 times slower](media/rotation.webp)
 
@@ -21,6 +21,10 @@ The recording was made on a PC that emulates FuriOS, with the same programs as o
 
 *The on-screen keyboard with word suggestions, and the number pad for PIN fields. Left: FuriOS. Right: with [keyboard-lower-split](keyboard-lower-split/). More pictures: [All layouts](keyboard-lower-split/README.md#all-layouts).*
 
+![A text in landscape and a form in portrait with the keyboard open. Left: the cursor is hidden behind the keyboard. Right: it is visible above the keyboard](media/cursor-above-keyboard.png)
+
+*The text cursor with the keyboard open. Right: with [phoc-rotation-fixes](phoc-rotation-fixes/README.md#text-cursor-and-keyboard).*
+
 A menu shows, installs and removes the ten patches and two options: [Install](#install).
 
 **Unofficial, without any warranty.** FuriLabs has neither made nor checked these patches. They were tested on one FLX1s with the versions listed below. Other versions may work too.
@@ -33,7 +37,7 @@ The numbers are the same as in the menu. A patch with two folders is installed a
 
 | No. | Patch | Without it | With it | Restart |
 |---|---|---|---|---|
-| 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.4) | Panels flash and parts of the screen are black during a turn. Android apps flash, and bars stay over them | The last picture stays until everything is redrawn. Bars are hidden after a swipe | Phone or shell |
+| 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.5) | Parts of the screen are black during a turn, and bars stay over Android apps. The keyboard hides the text cursor | The last picture stays until everything is redrawn. Bars are hidden after a swipe. The cursor stays visible above the keyboard | Phone or shell |
 | 2 | **App switcher** ([phosh-switcher-cards](phosh-switcher-cards/) 1.9) | The screen gets stuck in the wrong direction, and the rotation lock is lost. With number 3, cards of Android apps are stretched | Direction and lock are right. Cards are upright and filled | Phone or shell |
 | 3 | **Android rotation** ([android-rotation](android-rotation/) 1.2, [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0) | Android apps are cut off after a turn. Android sometimes has no internet, because FuriOS stops its display program (composer) | Android fills the screen in every direction and looks sharp. The composer keeps running | Phone. Android has to be off |
 | 4 | **Android autostart** ([android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0) | The phone's interface can crash while the password is typed after a restart | Android waits until the typing is finished | None |
@@ -155,7 +159,7 @@ The README of every folder lists its tests. "Emulated" means that the programs o
 | `patches.sh` 2.0 | The table, with everything installed | New, partly installed, older and damaged files, Android on, removal of every number |
 | `patches.sh` 1.2 | `a`, and installing by number | - |
 
-**Not tested:** `undo` on a phone, and on the PC the state `reboot` and the question about the restart. phosh-switcher-cards 1.9 and phosh-home-bar-landscape 1.8 were not tried on a phone. Since 1.4, the first ran there only as part of the second.
+**Not tested:** `undo` on a phone, and on the PC the state `reboot` and the question about the restart. Since 1.4, phosh-switcher-cards ran on the phone only as part of phosh-home-bar-landscape.
 
 On that phone most files were already in place by hand, so the scripts mainly took them over.
 

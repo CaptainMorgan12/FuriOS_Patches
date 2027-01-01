@@ -1,5 +1,5 @@
 #!/bin/sh
-# App switcher pictures the right way round, no panels and no black areas while the screen turns.
+# No panels and no black areas while the screen turns, the text cursor stays above the keyboard.
 # sh patch.sh check     looks whether the patch fits, changes nothing
 # sh patch.sh install   saves the original files, then changes them
 # sh patch.sh status    shows what is installed
@@ -8,17 +8,17 @@
 # ROOT=<folder> works on a mounted FuriOS file system instead of the running one.
 
 NAME=phoc-rotation-fixes
-REVISION=1.4
+REVISION=1.5
 PACKAGE=phoc
 VERSION=0.58.0-1+furios1+git20261008230537.998aaee.forky.production
 PATCHES=''
 # kind, packaged file, file, mode, sha256 of the original, sha256 when patched
 ITEMS='
-file prebuilt/phoc /usr/bin/phoc 755 c54ad4c8ec62549fa35281730042fe43a4a8c1678a2b9f3baec15a5770716bc1 ffef983b3f17df16b924fadf208ce88a49d45093517e794491293413764d3009
+file prebuilt/phoc /usr/bin/phoc 755 c54ad4c8ec62549fa35281730042fe43a4a8c1678a2b9f3baec15a5770716bc1 ff6fc969b73f4a2b3a1d12e44d866e01109413edfc4d45444a6060df3600b2ce
 '
 NEEDS='' FOLDERS='' OLD_NAMES=''
-# Packaged programs of 1.0 to 1.3
-OLDER='e417822466238f06b7baa1af3ab4d8b21054e835de1e362db8af20f6c38816aa d359dd19c204da590666c38ce682d1fd47556409ef20fdea8e1d3063bd18af16 6f73478c2c15b1c31f2eee7086569fb3c509220766f3208a334a32270caf0f61 f191aabcbdcc6d6578fe4b329841ce6ce4619ad4664714d7d0fb386742ce25a8'
+# Packaged programs of 1.0 to 1.4, and a test version of 1.5
+OLDER='ffef983b3f17df16b924fadf208ce88a49d45093517e794491293413764d3009 7b2280fe2677b4eab30d97087d62682c33b5e079f6e950865140912325ea44d5 e417822466238f06b7baa1af3ab4d8b21054e835de1e362db8af20f6c38816aa d359dd19c204da590666c38ce682d1fd47556409ef20fdea8e1d3063bd18af16 6f73478c2c15b1c31f2eee7086569fb3c509220766f3208a334a32270caf0f61 f191aabcbdcc6d6578fe4b329841ce6ce4619ad4664714d7d0fb386742ce25a8'
 FORCE_WHY='The packaged phoc was built from another version than yours and may not start or lack newer fixes.'
 SERVICE=''
 
@@ -54,7 +54,7 @@ my_next() {
   fi
 }
 
-# ------------------------- the same in every patch.sh from here on -------------------------
+# ------- the same in every patch.sh from here on, except "unnoted" and the kept original -------
 set -eu
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -204,6 +204,7 @@ look() {
     fi
     case $st in patched|older)
       if [ -n "$ours" ]; then orig=$ours
+      elif [ "$orig" != absent ] && [ "$(sum "$(saved "$path" "$orig")")" = "$orig" ]; then :     # kept by an earlier installation
       elif [ "$orig" != absent ]; then
         orig=unknown
         hook my_original "$o"
@@ -228,11 +229,13 @@ look() {
 
 scan() { # looks at all files, writes $W/list and counts
   total=0 patched=0 similar=0 other=0 missing=0 older=0
+  unnoted=''     # yes: one of our files was put in place by hand after the last installation
   : > "$W/list"
   while read -r kind src path mode orig new; do
     [ -n "$kind" ] || continue
     look
     echo "$st $orig $new $mode $path $kind $src" >> "$W/list"
+    case $st in patched|older) if [ -f "$STATE/manifest" ] && [ "$(noted "$path" 2)" != "$cur" ]; then unnoted=yes; fi ;; esac
     total=$((total + 1))
     case $st in
       patched) patched=$((patched + 1)) ;;
@@ -383,7 +386,7 @@ restart_phone() { # <why>
   ask "Restart the phone now?" systemctl reboot || :
 }
 
-all_done() { [ "$patched" = "$total" ] && [ ! -s "$W/old" ] && [ ! -s "$W/dropped" ]; }
+all_done() { [ "$patched" = "$total" ] && [ -z "$unnoted" ] && [ ! -s "$W/old" ] && [ ! -s "$W/dropped" ]; }
 
 do_check() {
   scan
@@ -443,9 +446,10 @@ reverse() { awk '{ a[NR] = $0 } END { for (i = NR; i; i--) print a[i] }' "$1"; }
 do_undo() {
   hook my_check_undo
   scan
-  if [ ! -f "$STATE/manifest" ]; then
+  if [ ! -f "$STATE/manifest" ] || [ -n "$unnoted" ]; then
     if [ $((patched + older)) = 0 ] && [ ! -s "$W/old" ]; then echo "Not installed, nothing to undo."; return; fi
     record patched
+    cat "$W/dropped" >> "$STATE/manifest"
   fi
   # First decide for every file, in reverse order, then act
   : > "$W/do"
@@ -491,7 +495,7 @@ do_status() {
     a="${had:+v}${had:-an earlier version} is installed, this folder has v$REVISION: 'install' replaces it, no undo needed"
   elif [ $patched = $total ]; then
     if [ -s "$W/old" ]; then a="installed, partly under old names: 'install' cleans that up"
-    elif [ ! -f "$STATE/manifest" ]; then a="installed, but not by this script: 'install' takes it over, 'undo' removes it"
+    elif [ ! -f "$STATE/manifest" ] || [ -n "$unnoted" ]; then a="installed, but not by this script: 'install' takes it over, 'undo' removes it"
     else a="installed, v${had:-$REVISION}"; fi
     b=$(hook my_active)
     if [ -n "$b" ]; then a="$a, $b"

@@ -1,0 +1,1149 @@
+diff --git a/src/cursor.c b/src/cursor.c
+index 080c7bd..4b2f018 100644
+--- a/src/cursor.c
++++ b/src/cursor.c
+@@ -29,6 +29,7 @@
+ #include "cursor.h"
+ #include "desktop.h"
+ #include "input-method-relay.h"
++#include "osk-shift.h"
+ #include "utils.h"
+ #include "view.h"
+ 
+@@ -1289,6 +1290,9 @@ phoc_cursor_press_button (PhocCursor              *self,
+   struct wlr_surface *surface;
+ 
+   surface = phoc_desktop_wlr_surface_at (desktop, lx, ly, &sx, &sy, &view);
++  if (state == WLR_BUTTON_PRESSED && view && surface == view->wlr_surface)
++    phoc_osk_shift_view_tapped (view, sy);
++
+   if (state == WLR_BUTTON_PRESSED && view && phoc_seat_grab_meta_press (seat)) {
+     phoc_seat_set_focus_view (seat, view);
+ 
+@@ -1565,10 +1569,14 @@ phoc_cursor_handle_touch_down (PhocCursor                  *self,
+   if (!shell_revealed && surface && phoc_seat_allow_input (seat, surface->resource)) {
+     struct wlr_surface *root = wlr_surface_get_root_surface (surface);
+ 
++    phoc_osk_shift_touch_down (view && root == view->wlr_surface ? view : NULL, event->touch_id,
++                               lx, ly);
+     send_touch_down (seat, surface, event, sx, sy);
+ 
+     if (view)
+       phoc_seat_set_focus_view (seat, view);
++    if (view && surface == view->wlr_surface)
++      phoc_osk_shift_view_tapped (view, sy);
+ 
+     struct wlr_layer_surface_v1 *wlr_layer = wlr_layer_surface_v1_try_from_wlr_surface (root);
+     if (wlr_layer) {
+@@ -1711,6 +1719,7 @@ phoc_cursor_handle_touch_motion (PhocCursor                    *self,
+     } else {
+       PhocView *view = phoc_view_from_wlr_surface (root);
+       if (view) {
++        phoc_osk_shift_touch_motion (view, event->touch_id, lx, ly);
+         scale = phoc_view_get_scale (view);
+         sx = lx / scale - view->box.x;
+         sy = ly / scale - view->box.y;
+diff --git a/src/input-method-relay.c b/src/input-method-relay.c
+index 87d1d2c..130adcf 100644
+--- a/src/input-method-relay.c
++++ b/src/input-method-relay.c
+@@ -5,6 +5,7 @@
+ #include "seat.h"
+ #include "server.h"
+ #include "input-method-relay.h"
++#include "osk-shift.h"
+ 
+ #include "text-input-unstable-v3-protocol.h"
+ 
+@@ -35,6 +36,10 @@ typedef struct _PhocTextInput {
+   /* text_input_v3 version 2 */
+   struct wl_listener        show_input_panel;
+   struct wl_listener        hide_input_panel;
++
++  /* To tell a moved text cursor from a scrolled one */
++  guint                     text_hash;
++  guint                     text_cursor;
+ } PhocTextInput;
+ 
+ 
+@@ -81,6 +86,24 @@ relay_get_focused_text_input (PhocInputMethodRelay *relay)
+ }
+ 
+ 
++static void
++text_input_cursor_changed (PhocTextInput *text_input, gboolean new_field)
++{
++  PhocView *view = phoc_seat_get_focus_view (text_input->relay->seat);
++  const char *text = text_input->input->current.surrounding.text;
++  guint cursor = text_input->input->current.surrounding.cursor;
++  guint hash = text ? g_str_hash (text) : 0;
++  gboolean scrolled;
++
++  scrolled = !new_field && text && hash == text_input->text_hash && cursor == text_input->text_cursor;
++  text_input->text_hash = hash;
++  text_input->text_cursor = cursor;
++
++  if (view && view->wlr_surface == text_input->input->focused_surface)
++    phoc_osk_shift_cursor_changed (view, new_field, scrolled);
++}
++
++
+ static void
+ handle_im_commit (struct wl_listener *listener, void *data)
+ {
+@@ -253,6 +276,8 @@ handle_text_input_enable (struct wl_listener *listener, void *data)
+   if (!text_input_is_focused (text_input->input))
+     return;
+ 
++  text_input_cursor_changed (text_input, TRUE);
++
+   /* TODO: only for osk input-methods */
+   if (wl_resource_get_version (text_input->input->resource) >=
+       ZWP_TEXT_INPUT_V3_SHOW_INPUT_PANEL_SINCE_VERSION)
+@@ -299,6 +324,7 @@ handle_text_input_commit (struct wl_listener *listener, void *data)
+     return;
+   }
+   relay_send_im_done (relay, text_input->input);
++  text_input_cursor_changed (text_input, FALSE);
+ }
+ 
+ 
+@@ -373,6 +399,7 @@ handle_text_input_disable (struct wl_listener *listener, void *data)
+   PhocInputMethodRelay *relay = text_input->relay;
+ 
+   relay_disable_text_input (relay, text_input);
++  text_input_cursor_changed (text_input, TRUE);
+ }
+ 
+ 
+@@ -571,6 +598,8 @@ phoc_input_method_relay_set_focus (PhocInputMethodRelay *relay, struct wlr_surfa
+       }
+     }
+   }
++
++  phoc_osk_shift_focus_changed (surface);
+ }
+ 
+ /**
+@@ -603,6 +632,32 @@ phoc_input_method_relay_is_enabled (PhocInputMethodRelay *relay, struct wlr_surf
+   return false;
+ }
+ 
++/**
++ * phoc_input_method_relay_get_cursor:
++ * @relay: The input method relay
++ * @surface: The surface to check
++ * @box: (out): The text cursor in surface coordinates
++ *
++ * Get the text cursor as told by the client.
++ *
++ * Returns: `true` if input method is enabled for the surface. The height is 0 if the client
++ *   doesn't know the place.
++ */
++bool
++phoc_input_method_relay_get_cursor (PhocInputMethodRelay *relay,
++                                    struct wlr_surface   *surface,
++                                    struct wlr_box       *box)
++{
++  PhocTextInput *text_input = relay_get_focused_text_input (relay);
++
++  if (!surface || !text_input || text_input->input->focused_surface != surface ||
++      !text_input->input->current_enabled)
++    return false;
++
++  *box = text_input->input->current.cursor_rectangle;
++  return true;
++}
++
+ /**
+  * phoc_input_method_relay_im_submit:
+  * @self: The relay
+diff --git a/src/input-method-relay.h b/src/input-method-relay.h
+index aa41a0a..31e5ae2 100644
+--- a/src/input-method-relay.h
++++ b/src/input-method-relay.h
+@@ -45,6 +45,9 @@ void phoc_input_method_relay_set_focus (PhocInputMethodRelay *relay,
+                                         struct wlr_surface   *surface);
+ bool phoc_input_method_relay_is_enabled (PhocInputMethodRelay *relay,
+                                          struct wlr_surface   *surface);
++bool phoc_input_method_relay_get_cursor (PhocInputMethodRelay *relay,
++                                         struct wlr_surface   *surface,
++                                         struct wlr_box       *box);
+ void phoc_input_method_relay_im_submit  (PhocInputMethodRelay *self,
+                                          struct wlr_surface   *surface);
+ 
+diff --git a/src/meson.build b/src/meson.build
+index af453ad..64ee972 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -66,6 +66,8 @@ sources = files(
+   'output.h',
+   'output-shield.c',
+   'output-shield.h',
++  'osk-shift.c',
++  'osk-shift.h',
+   'phoc-types.h',
+   'phoc-types.c',
+   'phosh-private.c',
+diff --git a/src/osk-shift.c b/src/osk-shift.c
+new file mode 100644
+index 0000000..7eefd2f
+--- /dev/null
++++ b/src/osk-shift.c
+@@ -0,0 +1,749 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#define G_LOG_DOMAIN "phoc-osk-shift"
++
++#include "phoc-config.h"
++
++#include "anim/animatable.h"
++#include "anim/easing.h"
++#include "desktop.h"
++#include "layer-shell.h"
++#include "layer-surface.h"
++#include "osk-shift.h"
++#include "seat.h"
++#include "server.h"
++
++#include <math.h>
++
++/**
++ * PhocOskShift:
++ *
++ * Keeps the text cursor visible above the on screen keyboard.
++ *
++ * Views get smaller when the keyboard unfolds. It's then up to the client to scroll to its text
++ * cursor, but most toolkits don't, and some windows can't get as small as needed. So once the
++ * client had its chance and the cursor it told us (via text-input) is still covered, the view gets
++ * its full height back and moves up as far as needed. It follows the edge of the keyboard while
++ * that one folds, so there's never a gap between them.
++ *
++ * If there's no cursor or if it isn't plausible everything stays as it is. Only a view that can't
++ * get small enough by far is moved nevertheless: the user won't see the cursor otherwise. There the
++ * place of the text field or of the last tap has to do.
++ *
++ * What doesn't fit can be pulled into view: a finger that scrolls takes the view along until its
++ * upper or lower edge is visible, the client gets the rest of the movement. That's also possible
++ * without a keyboard if the view is higher than the screen.
++ */
++
++/* How long the client may take to scroll on its own */
++#define SETTLE_MS       100
++#define SLIDE_MS        150
++/* The cursor may be told late after a rotation as the client needs to lay out its text again */
++#define TURN_US        (1000 * 1000)
++/* At most that much is visible below the cursor. GTK3 is behind by a line after a line break. */
++#define MARGIN           24
++/* A cursor that much below the finger that placed it isn't where the client says */
++#define TAP_TOLERANCE    40
++#define TAP_VALID_US   (1500 * 1000)
++#define TAP_PLACE_US   (4000 * 1000)
++/* Used if the client only told where the text field begins */
++#define LINE_HEIGHT      24
++/* The client needs to notice that it's neither a tap nor a long press */
++#define DRAG_THRESHOLD   16
++#define DRAG_START_US  (400 * 1000)
++
++/* There's one text cursor, so there's one view to take care of */
++static struct {
++  PhocView       *view;     /* The view with the text cursor */
++  gboolean        active;   /* It has its full height and is moved up */
++  int             shift;    /* How far when the keyboard is unfolded */
++  int             room;     /* The height above the unfolded keyboard this is meant for */
++  gboolean        unfolded;
++  gint64          turned;   /* When the room changed, the shift is still the one from before */
++  gboolean        closing;  /* Moves back as the keyboard is folded */
++  gboolean        held;     /* The user scrolled, stay there until the text cursor moves */
++  int             panned;   /* How far the user moved it up when it's not active */
++  int             usable;   /* The height without keyboard this is meant for */
++
++  guint           check_id;
++  PhocOutput     *slide_output;
++  guint           slide_id;
++  gint64          slide_start;
++  int             slide_from;
++  float           progress; /* of the slide, 0.0 if it's still to be started */
++} self;
++
++/* The finger that might scroll */
++static struct {
++  PhocView *view;
++  int       id;
++  gint64    time;
++  double    x, y;
++  gboolean  moving;
++  gboolean  distrust; /* As it was before */
++  int       error;
++} drag;
++
++
++typedef struct {
++  gboolean unfolded;  /* Completely */
++  int      covered;   /* Height the keyboard covers at the moment */
++  int      room;      /* Height left above the unfolded keyboard */
++  int      usable;    /* Height without keyboard */
++  int      full;      /* The same in portrait. Clients might still scroll for that. */
++} OskState;
++
++
++static void
++get_osk_state (PhocOutput *output, OskState *state)
++{
++  PhocLayerSurface *osk = phoc_layer_shell_find_osk (output);
++  int width, height = 0, zone = 0, margin = 0;
++
++  /* It's unmapped once it's folded */
++  if (osk && phoc_layer_surface_get_mapped (osk)) {
++    zone = osk->layer_surface->current.exclusive_zone;
++    margin = osk->layer_surface->current.margin.bottom;
++    height = osk->layer_surface->current.desired_height;
++  }
++  /* It only has an exclusive zone while it's unfolded and moves by its margin */
++  state->unfolded = zone > 0 && zone + margin > 0;
++  state->covered = state->unfolded ? zone + margin : CLAMP (height + margin, 0, height);
++  state->usable = output->usable_area.height + (state->unfolded ? state->covered : 0);
++  state->room = state->usable - height;
++
++  wlr_output_effective_resolution (output->wlr_output, &width, &height);
++  state->full = MAX (width, height) - height + state->usable;
++}
++
++
++static gboolean
++is_supported (PhocView *view)
++{
++  PhocConfig *config = phoc_server_get_config (phoc_server_get_default ());
++  const char *app_id = phoc_view_get_app_id (view);
++
++  if (!config->cursor_above_osk || !phoc_view_is_mapped (view) || !phoc_view_is_maximized (view) ||
++      phoc_view_is_fullscreen (view) || phoc_view_get_scale (view) != 1.0)
++    return FALSE;
++
++  /* The Android container handles its keyboard and its scrolling on its own */
++  if (app_id && (g_ascii_strncasecmp (app_id, "andromeda", 9) == 0 ||
++                 g_ascii_strncasecmp (app_id, "waydroid", 8) == 0))
++    return FALSE;
++
++  for (int i = 0; app_id && config->cursor_above_osk_except[i]; i++) {
++    if (g_pattern_match_simple (config->cursor_above_osk_except[i], app_id))
++      return FALSE;
++  }
++
++  return TRUE;
++}
++
++
++typedef enum {
++  CURSOR_NONE,    /* No text field */
++  CURSOR_UNKNOWN, /* There's one but not where */
++  CURSOR_KNOWN,
++} CursorState;
++
++
++/* Less than half of the view is visible: the client can't scroll its cursor into that */
++static gboolean
++is_squeezed (PhocView *view, OskState *state)
++{
++  return self.active ? view->osk_shift.squeezed : view->box.height > 2 * state->room;
++}
++
++
++/* The text cursor relative to the view's geometry */
++static CursorState
++get_cursor (PhocView *view, OskState *state, int *top, int *bottom)
++{
++  PhocSeat *seat = phoc_server_get_last_active_seat (phoc_server_get_default ());
++  gboolean squeezed = is_squeezed (view, state);
++  struct wlr_box cursor, geom;
++
++  if (!phoc_input_method_relay_get_cursor (&seat->im_relay, view->wlr_surface, &cursor))
++    return CURSOR_NONE;
++
++  phoc_view_get_geometry (view, &geom);
++  if (cursor.height > 0) {
++    if (view->osk_shift.distrust && !squeezed)
++      return CURSOR_UNKNOWN;
++    *top = cursor.y - geom.y - view->osk_shift.error;
++    *bottom = *top + cursor.height;
++  } else if (squeezed && cursor.y > 0) {
++    /* WebKitGTK, until something is typed */
++    *top = cursor.y - geom.y;
++    *bottom = *top + LINE_HEIGHT;
++  } else if (squeezed && view->osk_shift.tap_y > 0 &&
++             g_get_monotonic_time () - view->osk_shift.tap_time < TAP_PLACE_US) {
++    *top = view->osk_shift.tap_y - geom.y - LINE_HEIGHT / 2;
++    *bottom = *top + LINE_HEIGHT;
++  } else {
++    return CURSOR_UNKNOWN;
++  }
++
++  return CURSOR_KNOWN;
++}
++
++
++/* A menu takes the keyboard focus but still belongs to the text field. Handles for text selection
++ * are popups too but don't have a grab. */
++static gboolean
++has_menu (PhocView *view)
++{
++  struct wlr_xdg_surface *xdg_surface = wlr_xdg_surface_try_from_wlr_surface (view->wlr_surface);
++  struct wlr_xdg_popup *popup;
++
++  if (!xdg_surface)
++    return FALSE;
++
++  wl_list_for_each (popup, &xdg_surface->popups, link) {
++    if (popup->seat)
++      return TRUE;
++  }
++
++  return FALSE;
++}
++
++
++/* Moving the content below a finger that selects text would never end */
++static gboolean
++is_touched (PhocView *view)
++{
++  PhocSeat *seat = phoc_server_get_last_active_seat (phoc_server_get_default ());
++  struct wl_client *client = wl_resource_get_client (view->wlr_surface->resource);
++  struct wlr_touch_point *point;
++
++  wl_list_for_each (point, &seat->seat->touch_state.touch_points, link) {
++    if (point->client && point->client->client == client)
++      return TRUE;
++  }
++
++  return FALSE;
++}
++
++
++static void
++stop_slide (void)
++{
++  if (self.slide_id && self.slide_output)
++    phoc_animatable_remove_frame_callback (PHOC_ANIMATABLE (self.slide_output), self.slide_id);
++  self.slide_id = 0;
++  self.progress = 1.0;
++}
++
++
++static void
++reset (void)
++{
++  stop_slide ();
++  g_clear_handle_id (&self.check_id, g_source_remove);
++  self.active = self.closing = self.unfolded = self.held = FALSE;
++  self.shift = self.room = self.panned = 0;
++  self.turned = 0;
++}
++
++
++/* Whether the text cursor would be below the unfolded keyboard */
++static gboolean
++is_covered (PhocView *view, OskState *state)
++{
++  int top, bottom;
++
++  return get_cursor (view, state, &top, &bottom) == CURSOR_KNOWN &&
++    top >= 0 && bottom > state->room && bottom <= state->full && bottom - top <= state->room;
++}
++
++
++/* Update how far the view needs to move. As little as possible and not at all if the cursor is
++ * visible already. */
++static void
++update_shift (PhocView *view, OskState *state)
++{
++  int top, bottom, margin;
++
++  if (get_cursor (view, state, &top, &bottom) != CURSOR_KNOWN || top < 0 ||
++      bottom - top > state->room)
++    return;
++
++  margin = MIN (bottom - top, MARGIN);
++  if (bottom > state->full) {
++    /* The client scrolls inside of the view and has the cursor visible there, even if it's wrong
++     * about where that is */
++    self.shift = state->full - state->room;
++  } else if (bottom + margin > self.shift + state->room) {
++    self.shift = MIN (bottom + margin - state->room, top);
++    self.shift = MIN (self.shift, state->full - state->room);
++  } else if (top < self.shift) {
++    self.shift = top;
++  }
++}
++
++
++static gboolean
++on_slide (PhocAnimatable *animatable, guint64 last_frame, gpointer user_data)
++{
++  float t = (g_get_monotonic_time () - self.slide_start) / (SLIDE_MS * 1000.0);
++  guint id = self.slide_id;
++
++  /* Must not be removed while it runs */
++  self.slide_id = 0;
++  self.progress = phoc_easing_ease (PHOC_EASING_EASE_OUT_QUAD, MIN (t, 1.0));
++  phoc_view_arrange (self.view, NULL, FALSE);
++
++  if (t >= 1.0 || !self.active)
++    return G_SOURCE_REMOVE;
++
++  self.slide_id = id;
++  return G_SOURCE_CONTINUE;
++}
++
++
++static void
++start_slide (PhocView *view, int from)
++{
++  PhocOutput *output = phoc_view_get_output (view);
++
++  self.slide_from = from;
++  if (from == self.shift || !output || !phoc_desktop_get_enable_animations (view->desktop)) {
++    stop_slide ();
++    return;
++  }
++
++  self.progress = 0.0;
++  self.slide_start = g_get_monotonic_time ();
++  if (self.slide_id)
++    return;
++
++  g_set_weak_pointer (&self.slide_output, output);
++  self.slide_id = phoc_animatable_add_frame_callback (PHOC_ANIMATABLE (output), on_slide, NULL, NULL);
++}
++
++
++/* The view gets its usual height once that's done */
++static void
++move_back (PhocView *view)
++{
++  self.closing = TRUE;
++  self.shift = 0;
++  start_slide (view, view->osk_shift.offset);
++}
++
++
++/* The client had its chance, see if the cursor is visible */
++static gboolean
++on_check (gpointer unused)
++{
++  PhocView *view = self.view;
++  PhocOutput *output = phoc_view_get_output (view);
++  OskState state;
++  int top, bottom;
++  CursorState cursor;
++  gboolean wanted;
++
++  if (is_touched (view))
++    return G_SOURCE_CONTINUE;
++
++  self.check_id = 0;
++  if (!output || has_menu (view) || self.held)
++    return G_SOURCE_REMOVE;
++
++  get_osk_state (output, &state);
++  /* While the keyboard folds it takes the view along */
++  if (state.covered && !state.unfolded)
++    return G_SOURCE_REMOVE;
++
++  cursor = state.unfolded && is_supported (view) ? get_cursor (view, &state, &top, &bottom) : CURSOR_NONE;
++  /* Not knowing is no reason to change anything */
++  wanted = cursor == CURSOR_KNOWN ? bottom > state.room :
++    cursor == CURSOR_UNKNOWN && self.active && !view->osk_shift.distrust;
++
++  if (self.active && !wanted && !self.closing) {
++    move_back (view);
++  } else if (self.active && wanted) {
++    if (self.closing) {
++      self.closing = FALSE;
++      update_shift (view, &state);
++      start_slide (view, view->osk_shift.offset);
++    } else {
++      update_shift (view, &state);
++    }
++  } else if (!self.active && wanted && is_covered (view, &state)) {
++    view->osk_shift.squeezed = is_squeezed (view, &state);
++    view->osk_shift.needed = self.active = self.unfolded = TRUE;
++    self.room = state.room;
++    self.shift = self.slide_from = view->osk_shift.offset;
++    self.panned = 0;
++    update_shift (view, &state);
++    /* To be started once the view is high enough */
++    self.progress = 0.0;
++  } else if (!self.active && cursor == CURSOR_KNOWN && top < self.panned) {
++    self.panned = MAX (top, 0);
++  } else {
++    return G_SOURCE_REMOVE;
++  }
++
++  phoc_view_arrange (view, NULL, FALSE);
++  phoc_osk_shift_view_resized (view);
++  /* Frames scheduled from a GLib source would otherwise wait for the next wayland event */
++  wl_event_loop_dispatch_idle (wl_display_get_event_loop (output->wlr_output->display));
++
++  return G_SOURCE_REMOVE;
++}
++
++
++static void
++queue_check (void)
++{
++  g_clear_handle_id (&self.check_id, g_source_remove);
++  self.check_id = g_timeout_add (SETTLE_MS, on_check, NULL);
++}
++
++
++/**
++ * phoc_osk_shift_adjust_box:
++ * @view: A maximized view
++ * @output: The view's output
++ * @box: The box the view would have
++ *
++ * Adjust height and vertical position if the text cursor would be covered otherwise.
++ *
++ * Returns: %TRUE if the view needs to move right away rather than when the client has
++ *   the new size.
++ */
++gboolean
++phoc_osk_shift_adjust_box (PhocView *view, PhocOutput *output, struct wlr_box *box)
++{
++  OskState state;
++  int offset = 0;
++  gboolean move;
++
++  if (view == self.view && !is_supported (view)) {
++    reset ();
++  } else if (view == self.view) {
++    get_osk_state (output, &state);
++    if (state.covered) {
++      if (state.room != self.room || (self.closing && !self.unfolded)) {
++        /* About to unfold, turned or a different layout of the keyboard */
++        int panned = self.panned;
++
++        reset ();
++        self.panned = panned;
++        self.room = state.room;
++        /* No need to ask again */
++        if (view->osk_shift.needed && is_covered (view, &state)) {
++          self.active = TRUE;
++          self.turned = g_get_monotonic_time ();
++          update_shift (view, &state);
++        }
++      }
++      if (state.unfolded && !self.unfolded && !self.active)
++        queue_check ();
++      self.unfolded = state.unfolded;
++    } else {
++      /* Folded. If the view is higher than the output it didn't come back all the way. */
++      self.unfolded = FALSE;
++      if (self.active && !self.closing && !has_menu (view))
++        move_back (view);
++      if (!self.active)
++        self.room = 0;
++    }
++
++    if (self.closing && self.progress == 1.0)
++      self.active = self.closing = FALSE;
++
++    if (self.active) {
++      /* Not further than the keyboard covers the view, whatever its current height is */
++      offset = self.slide_from + (self.shift - self.slide_from) * self.progress;
++      offset = MIN (offset, view->box.height - (state.usable - state.covered));
++      offset = MAX (offset, 0);
++      box->height = MAX (box->height, state.full);
++      box->y -= offset;
++    } else if (self.panned) {
++      offset = MIN (self.panned, view->box.height - (state.usable - state.covered));
++      offset = state.usable == self.usable ? MAX (offset, 0) : 0;
++      self.panned = offset;
++      box->y -= offset;
++    }
++  }
++
++  move = offset != view->osk_shift.offset;
++  if (move)
++    g_debug ("%s: moved up by %d", phoc_view_get_app_id (view), offset);
++  view->osk_shift.offset = offset;
++
++  return move;
++}
++
++
++/**
++ * phoc_osk_shift_view_resized:
++ * @view: A view
++ *
++ * To be called when the client changed the size of its window.
++ */
++void
++phoc_osk_shift_view_resized (PhocView *view)
++{
++  if (view != self.view)
++    return;
++
++  if (self.check_id)
++    queue_check ();
++
++  if (!self.active && !self.panned)
++    return;
++
++  if (self.active && self.progress == 0.0 && !self.slide_id && view->box.height > self.room)
++    start_slide (view, self.slide_from);
++  phoc_view_arrange (view, NULL, FALSE);
++}
++
++
++/**
++ * phoc_osk_shift_view_tapped:
++ * @view: A view
++ * @sy: Where, in surface coordinates
++ *
++ * Remember where the user tapped to tell whether the client's cursor is plausible.
++ */
++void
++phoc_osk_shift_view_tapped (PhocView *view, double sy)
++{
++  view->osk_shift.tap_y = sy;
++  view->osk_shift.tap_time = g_get_monotonic_time ();
++}
++
++
++/**
++ * phoc_osk_shift_touch_down:
++ * @view:(nullable): The view that got touched
++ * @touch_id: The finger
++ * @lx: Where, in layout coordinates
++ * @ly: Where, in layout coordinates
++ *
++ * To be called before the client gets the event. Another finger ends what the first one started.
++ */
++void
++phoc_osk_shift_touch_down (PhocView *view, int touch_id, double lx, double ly)
++{
++  PhocSeat *seat = phoc_server_get_last_active_seat (phoc_server_get_default ());
++
++  drag.view = wlr_seat_touch_num_points (seat->seat) == 0 ? view : NULL;
++  drag.id = touch_id;
++  drag.time = g_get_monotonic_time ();
++  drag.x = lx;
++  drag.y = ly;
++  drag.moving = FALSE;
++  if (view) {
++    drag.distrust = view->osk_shift.distrust;
++    drag.error = view->osk_shift.error;
++  }
++}
++
++
++/**
++ * phoc_osk_shift_touch_motion:
++ * @view: The view that got touched
++ * @touch_id: The finger
++ * @lx: Where, in layout coordinates
++ * @ly: Where, in layout coordinates
++ *
++ * To be called before the client gets the event. While the view moves along with the finger that
++ * one stays where it is for the client.
++ */
++void
++phoc_osk_shift_touch_motion (PhocView *view, int touch_id, double lx, double ly)
++{
++  PhocOutput *output;
++  OskState state;
++  int offset, delta;
++
++  if (view != drag.view || touch_id != drag.id)
++    return;
++
++  if (!drag.moving) {
++    double dx = fabs (lx - drag.x), dy = fabs (ly - drag.y);
++
++    if (MAX (dx, dy) < DRAG_THRESHOLD)
++      return;
++
++    /* That's not where the text cursor goes */
++    view->osk_shift.tap_time = 0;
++    view->osk_shift.tap_y = 0;
++    view->osk_shift.distrust = drag.distrust;
++    view->osk_shift.error = drag.error;
++    drag.y = ly;
++    drag.moving = TRUE;
++    /* Rather selects text or swipes sideways */
++    if (dx > dy || g_get_monotonic_time () - drag.time > DRAG_START_US)
++      drag.view = NULL;
++    return;
++  }
++
++  delta = drag.y - ly;
++  drag.y -= delta;
++
++  output = phoc_view_get_output (view);
++  if (!output || !is_supported (view) || (view == self.view && self.closing))
++    return;
++
++  get_osk_state (output, &state);
++  offset = view->box.height - (state.usable - state.covered);
++  if (offset <= 0)
++    return;
++
++  if (view != self.view) {
++    phoc_osk_shift_focus_changed (view->wlr_surface);
++    self.view = view;
++  }
++
++  self.held = TRUE;
++  offset = CLAMP (view->osk_shift.offset + delta, 0, offset);
++  if (offset == view->osk_shift.offset)
++    return;
++
++  if (self.active) {
++    stop_slide ();
++    self.shift = offset;
++  } else {
++    self.panned = offset;
++    self.usable = state.usable;
++  }
++  phoc_view_arrange (view, NULL, FALSE);
++}
++
++
++/**
++ * phoc_osk_shift_forget_view:
++ * @view: A view that goes away
++ */
++void
++phoc_osk_shift_forget_view (PhocView *view)
++{
++  if (view == self.view) {
++    reset ();
++    self.view = NULL;
++  }
++  if (view == drag.view)
++    drag.view = NULL;
++  memset (&view->osk_shift, 0, sizeof (view->osk_shift));
++}
++
++
++/**
++ * phoc_osk_shift_popup_closed:
++ * @view: The view the popup belongs to
++ *
++ * A menu kept the view where it is, see if that's still needed.
++ */
++void
++phoc_osk_shift_popup_closed (PhocView *view)
++{
++  if (view == self.view && self.active)
++    queue_check ();
++}
++
++
++/**
++ * phoc_osk_shift_focus_changed:
++ * @surface:(nullable): The surface that has the focus now
++ *
++ * Put the view back in place if it lost the focus, e.g. to another view or to the shell.
++ */
++void
++phoc_osk_shift_focus_changed (struct wlr_surface *surface)
++{
++  PhocView *view = self.view;
++
++  if (!view || view->wlr_surface == surface)
++    return;
++
++  reset ();
++  self.view = NULL;
++  phoc_view_arrange (view, NULL, FALSE);
++}
++
++
++/**
++ * phoc_osk_shift_cursor_changed:
++ * @view: The focused view
++ * @new_field: Whether this can be another text field, or none
++ * @scrolled: Whether the cursor is still at the same place of the text
++ *
++ * To be called whenever the client told about its text cursor.
++ */
++void
++phoc_osk_shift_cursor_changed (PhocView *view, gboolean new_field, gboolean scrolled)
++{
++  PhocSeat *seat = phoc_server_get_last_active_seat (phoc_server_get_default ());
++  PhocOutput *output;
++  OskState state;
++  struct wlr_box cursor;
++  int top, bottom;
++
++  if (!is_supported (view))
++    return;
++
++  if (view != self.view) {
++    phoc_osk_shift_focus_changed (view->wlr_surface);
++    self.view = view;
++  }
++
++  /* WebKitGTK doesn't account for scrolling (https://bugs.webkit.org/324091) and with GTK3 not for
++   * the place of its widget. Can be told more than once after a tap, the last one counts. */
++  if (g_get_monotonic_time () - view->osk_shift.tap_time < TAP_VALID_US &&
++      phoc_input_method_relay_get_cursor (&seat->im_relay, view->wlr_surface, &cursor) &&
++      cursor.height > 0) {
++    int error = cursor.y - view->osk_shift.tap_y;
++
++    view->osk_shift.distrust = error > TAP_TOLERANCE;
++    view->osk_shift.error = view->osk_shift.distrust ? error + cursor.height / 2 : 0;
++  }
++
++  output = phoc_view_get_output (view);
++  if (!output)
++    return;
++
++  get_osk_state (output, &state);
++  /* If the client is wrong about its cursor then the user knows better */
++  if (new_field || (!scrolled && get_cursor (view, &state, &top, &bottom) == CURSOR_KNOWN &&
++                    top >= 0 && top < state.full))
++    self.held = FALSE;
++  if (self.held)
++    return;
++
++  if (!state.unfolded)
++    return;
++
++  if (new_field || self.closing || is_touched (view) || !self.active) {
++    /* Typing makes the client scroll, that's of no use if there's too little of its window */
++    if (new_field || self.active || is_squeezed (view, &state))
++      queue_check ();
++  } else if (self.active) {
++    gboolean turned = g_get_monotonic_time () - self.turned < TURN_US;
++    int shift = self.shift;
++
++    if (turned) {
++      /* The client did its layout for the new size, find the best place again */
++      if (!is_covered (view, &state)) {
++        queue_check ();
++        return;
++      }
++      self.shift = 0;
++    }
++
++    update_shift (view, &state);
++    if (shift == self.shift)
++      return;
++
++    if (turned)
++      start_slide (view, view->osk_shift.offset);
++    phoc_view_arrange (view, NULL, FALSE);
++  }
++}
+diff --git a/src/osk-shift.h b/src/osk-shift.h
+new file mode 100644
+index 0000000..b565bc9
+--- /dev/null
++++ b/src/osk-shift.h
+@@ -0,0 +1,20 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++#pragma once
++
++#include "view.h"
++
++G_BEGIN_DECLS
++
++gboolean phoc_osk_shift_adjust_box     (PhocView *view, PhocOutput *output, struct wlr_box *box);
++void     phoc_osk_shift_view_resized   (PhocView *view);
++void     phoc_osk_shift_view_tapped    (PhocView *view, double sy);
++void     phoc_osk_shift_touch_down     (PhocView *view, int touch_id, double lx, double ly);
++void     phoc_osk_shift_touch_motion   (PhocView *view, int touch_id, double lx, double ly);
++void     phoc_osk_shift_forget_view    (PhocView *view);
++void     phoc_osk_shift_popup_closed   (PhocView *view);
++void     phoc_osk_shift_focus_changed  (struct wlr_surface *surface);
++void     phoc_osk_shift_cursor_changed (PhocView *view, gboolean new_field, gboolean scrolled);
++
++G_END_DECLS
+diff --git a/src/phoc.ini.example b/src/phoc.ini.example
+index 0068403..aa4e94f 100644
+--- a/src/phoc.ini.example
++++ b/src/phoc.ini.example
+@@ -5,6 +5,14 @@
+ #  - false: disables xwayland
+ xwayland=false
+ 
++# Move windows up if the on screen keyboard would cover their text cursor, and let the finger pull
++# what doesn't fit on the screen into view
++#   - true (default)
++#   - false
++#cursor-above-osk=true
++# App ids this isn't done for. Default: firefox*, org.mozilla.firefox*
++#cursor-above-osk-except=
++
+ # Single output configuration. String after colon must match output's name.
+ [output:VGA-1]
+ # Set logical (layout) coordinates for this screen
+diff --git a/src/settings.c b/src/settings.c
+index 80faded..d9ce525 100644
+--- a/src/settings.c
++++ b/src/settings.c
+@@ -138,6 +138,11 @@ config_ini_handler (PhocConfig *config, const char *section, const char *name, c
+       } else {
+         g_critical ("got unknown xwayland value: %s", value);
+       }
++    } else if (strcmp (name, "cursor-above-osk") == 0) {
++      config->cursor_above_osk = strcasecmp (value, "true") == 0;
++    } else if (strcmp (name, "cursor-above-osk-except") == 0) {
++      g_strfreev (config->cursor_above_osk_except);
++      config->cursor_above_osk_except = g_strsplit_set (value, ", ", -1);
+     } else {
+       g_critical ("got unknown core config: %s", name);
+     }
+@@ -243,6 +248,9 @@ phoc_config_new_from_keyfile (GKeyFile *keyfile)
+ 
+   config->xwayland = true;
+   config->xwayland_lazy = true;
++  config->cursor_above_osk = true;
++  /* Firefox doesn't tell the new place of its text cursor after it scrolled */
++  config->cursor_above_osk_except = g_strsplit ("firefox*,org.mozilla.firefox*", ",", -1);
+   config->keybindings = phoc_keybindings_new ();
+ 
+   sections = g_key_file_get_groups (keyfile, NULL);
+@@ -357,6 +365,7 @@ phoc_config_destroy (PhocConfig *config)
+   g_slist_free_full (config->outputs, (GDestroyNotify)phoc_output_config_destroy);
+   g_object_unref (config->keybindings);
+ 
++  g_strfreev (config->cursor_above_osk_except);
+   g_free (config->config_path);
+   g_free (config);
+ }
+diff --git a/src/settings.h b/src/settings.h
+index ce844f2..161822c 100644
+--- a/src/settings.h
++++ b/src/settings.h
+@@ -36,6 +36,8 @@ typedef struct _PhocOutputConfig {
+ typedef struct _PhocConfig {
+   bool             xwayland;
+   bool             xwayland_lazy;
++  bool             cursor_above_osk;
++  GStrv            cursor_above_osk_except;
+ 
+   PhocKeybindings *keybindings;
+ 
+diff --git a/src/view.c b/src/view.c
+index 5901020..3fade2c 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -17,6 +17,7 @@
+ #include "view-deco.h"
+ #include "desktop.h"
+ #include "input.h"
++#include "osk-shift.h"
+ #include "seat.h"
+ #include "server.h"
+ #include "subsurface.h"
+@@ -425,6 +426,9 @@ view_arrange_maximized (PhocView *self, PhocOutput *output)
+   box.x -= geom.x / priv->scale;
+   box.y -= geom.y / priv->scale;
+ 
++  if (phoc_osk_shift_adjust_box (self, output ?: phoc_view_get_output (self), &box))
++    phoc_view_move (self, self->box.x, box.y);
++
+   phoc_view_move_resize (self, box.x, box.y, box.width, box.height);
+ }
+ 
+@@ -1032,6 +1036,7 @@ phoc_view_unmap (PhocView *view)
+ 
+   bool was_visible = phoc_desktop_view_is_visible (view->desktop, view);
+ 
++  phoc_osk_shift_forget_view (view);
+   phoc_view_damage_whole (view);
+ 
+   wl_list_remove (&priv->surface_new_subsurface.link);
+diff --git a/src/view.h b/src/view.h
+index 4db7569..13992c7 100644
+--- a/src/view.h
++++ b/src/view.h
+@@ -79,6 +79,17 @@ struct _PhocView {
+     int      drawn;   // The rotation the client last drew for, -1 if unknown
+   } hold;
+ 
++  /* Used to keep the text cursor above the on screen keyboard */
++  struct {
++    int      offset;    // How far it's moved up at the moment
++    gboolean needed;    // The client doesn't scroll to its cursor
++    gboolean squeezed;  // The window can't get small enough for that
++    gboolean distrust;  // The client's cursor isn't where the user tapped
++    int      error;     // How far it's below that
++    double   tap_y;
++    gint64   tap_time;
++  } osk_shift;
++
+   PhocView       *parent;
+   struct wl_list  stack;
+   struct wl_list  parent_link;
+diff --git a/src/xdg-popup.c b/src/xdg-popup.c
+index 30246ba..3faae1d 100644
+--- a/src/xdg-popup.c
++++ b/src/xdg-popup.c
+@@ -20,6 +20,7 @@
+ #include "view.h"
+ #include "view-child-private.h"
+ #include "utils.h"
++#include "osk-shift.h"
+ #include "xdg-popup.h"
+ 
+ enum {
+@@ -77,6 +78,9 @@ popup_unconstrain (PhocXdgPopup* self)
+   output = phoc_desktop_layout_get_output (view->desktop,
+                                            view->box.x + geom.x,
+                                            view->box.y + geom.y);
++  /* That corner is outside if the view is moved up for the keyboard */
++  if (output == NULL && view->osk_shift.offset)
++    output = phoc_view_get_output (view);
+   if (output == NULL) {
+     g_warning ("No output found for view %p at %d,%d", view, view->box.x, view->box.y);
+     wlr_xdg_surface_schedule_configure (self->wlr_popup->base);
+@@ -105,8 +109,10 @@ static void
+ popup_handle_destroy (struct wl_listener *listener, void *data)
+ {
+   PhocXdgPopup *self = wl_container_of (listener, self, destroy);
++  PhocView *view = phoc_view_child_get_view (PHOC_VIEW_CHILD (self));
+ 
+   g_object_unref (self);
++  phoc_osk_shift_popup_closed (view);
+ }
+ 
+ 
+diff --git a/src/xdg-surface.c b/src/xdg-surface.c
+index ed991a1..29ced9f 100644
+--- a/src/xdg-surface.c
++++ b/src/xdg-surface.c
+@@ -11,6 +11,7 @@
+ #include "phoc-config.h"
+ 
+ #include "cursor.h"
++#include "osk-shift.h"
+ #include "server.h"
+ #include "view-private.h"
+ #include "xdg-popup.h"
+@@ -338,6 +339,7 @@ handle_surface_commit (struct wl_listener *listener, void *data)
+ 
+   struct wlr_box size;
+   get_size (view, &size);
++  gboolean resized = size.height != view->box.height;
+   view_update_size (view, size.width, size.height);
+ 
+   uint32_t pending_serial = self->pending_move_resize_configure_serial;
+@@ -374,6 +376,9 @@ handle_surface_commit (struct wl_listener *listener, void *data)
+   }
+   self->saved_geometry = geometry;
+ 
++  if (resized)
++    phoc_osk_shift_view_resized (view);
++
+   PhocOutput *output = phoc_view_get_output (view);
+   if (output) {
+     if (self->new_buffer)
