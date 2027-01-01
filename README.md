@@ -15,7 +15,7 @@ Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the
 
 The recording was made on a PC that emulates FuriOS, with the same programs as on the phone. A stand-in replaces Android, and the apps are drawn. A real phone turns faster, and its timing can differ.
 
-![A mail form that is taller than the screen, in landscape. Above, FuriOS: the lower part is cut off, and the cursor is hidden when the keyboard opens. Below, with the patch: the finger pulls the last line into sight, and the cursor stays visible above the keyboard](media/tall-window.webp)
+<img src="media/tall-window.webp" width="460" alt="A mail form that is taller than the screen, in landscape. Above, FuriOS: the lower part is cut off, and the cursor is hidden when the keyboard opens. Below, with the patch: the finger pulls the last line into sight, and the cursor stays visible above the keyboard">
 
 *A window that is taller than the screen, at real speed. Top: FuriOS. Bottom: with [phoc-rotation-fixes](phoc-rotation-fixes/README.md#windows-taller-than-the-screen). Both with keyboard-lower-split. The circle marks the finger. Recorded on a PC like the animation above.*
 

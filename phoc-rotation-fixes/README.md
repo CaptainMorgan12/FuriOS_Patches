@@ -38,7 +38,7 @@ In landscape, 313 points of height are free at 200 % scale, and 149 with the spl
 |---|---|---|
 | App that is taller than the screen in landscape | The lower part is cut off and cannot be reached | The finger pulls it into sight, with the keyboard open or closed |
 
-![A mail form that is taller than the screen, in landscape. Above, FuriOS: the lower part is cut off, and the cursor is hidden when the keyboard opens. Below, with the patch: the finger pulls the last line into sight, and the cursor stays visible above the keyboard](../media/tall-window.webp)
+<img src="../media/tall-window.webp" width="460" alt="A mail form that is taller than the screen, in landscape. Above, FuriOS: the lower part is cut off, and the cursor is hidden when the keyboard opens. Below, with the patch: the finger pulls the last line into sight, and the cursor stays visible above the keyboard">
 
 *At real speed. Top: FuriOS. Bottom: with this patch. Both with keyboard-lower-split. The circle marks the finger. Recorded on a PC that emulates the phone, with a mail form drawn for this project.*
 
