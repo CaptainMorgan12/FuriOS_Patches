@@ -4,7 +4,7 @@ Websites get 20 % more height in landscape, because the tabs of Firefox move fro
 
 **Works on:** FuriPhone FLX1s with FuriOS and Firefox 151. Not tested on other phones.
 
-**Problem:** in landscape, the screen has 360 points of height at 200 % scale. The tabs, the address bar and the bars of the phone leave 224 of them for the website. In portrait, one tab takes the whole row.
+**Problem:** in landscape, the screen has 360 points of height at 200 % scale, and 224 of them are left for the website. In portrait, one tab takes the whole row.
 
 | | Without it | With it |
 |---|---|---|
@@ -12,7 +12,7 @@ Websites get 20 % more height in landscape, because the tabs of Firefox move fro
 | Landscape, tabs | A row at the top, 8 in sight | A list at the right with icon and title, 6 in sight |
 | Portrait, tabs in sight | 1 | About 2.2. A single tab keeps the whole row |
 
-![Left: Firefox on FuriOS, a row of tabs at the top in landscape and one tab in sight in portrait. Right: a list at the right in landscape and two tabs and a part of the next one in portrait](../media/firefox-tabs.png)
+![Left: Firefox on FuriOS, tabs at the top in landscape, one tab in portrait. Right: a list at the right in landscape, two tabs and a part of the next one in portrait](../media/firefox-tabs.png)
 
 *Firefox 151.0.4 on a PC in the size of the phone's screen, with local test pages. The address bar is striped because a test program controls Firefox.*
 
@@ -59,17 +59,17 @@ This removes the four files. Close and open Firefox afterwards. A size set in `a
 
 ## Limits
 
-- The patch controls the setting "Vertical tabs" of Firefox. A choice made by hand is reset at the next start.
+- A choice made by hand in the setting "Vertical tabs" of Firefox is reset at the next start.
+- After an update of Firefox, the list can look like Firefox' own if the names of its parts have changed. `undo` helps then.
 - The list appears only if the window is wider than high and at most 500 points high.
-- The files belong to no package, so an update of Firefox should leave them in place. If a new version uses other names for its parts, the list can look like Firefox' own. `undo` helps then.
 
 ## Tests
 
-| Version | FLX1s | PC, Firefox without a visible window |
+| Test | FLX1s | PC, Firefox without a visible window |
 |---|---|---|
-| 1.0, size e | 2026-12-30: list with icon and title, tabs in portrait | One run in landscape with 8 tabs and a light theme |
-| 1.0, turn | - | Five turns: order, open tab, pinned tab, group and sound mark stay |
-| Earlier states | 2026-12-30: sizes b and c | Ten turns with 20 tabs, Firefox 151 and 162. A change takes 17 to 32 ms with 151 |
+| Size e | 2026-12-30: list with icon and title, tabs in portrait | One run in landscape with 8 tabs and a light theme |
+| Turn | - | Five turns: order, open tab, pinned tab, group and sound mark stay |
+| Earlier states of the files | 2026-12-30: sizes b and c | Ten turns with 20 tabs, Firefox 151 and 162. A change takes 17 to 32 ms with 151 |
 | `patch.sh` | Files put in place by hand | `install`, `undo` in an emulated FuriOS with a stand-in for Firefox |
 
 **Not tested:** Firefox without FuriLabs' configuration, an update of Firefox, and size e with pinned tabs, groups or a private window.
@@ -87,7 +87,7 @@ This removes the four files. Close and open Firefox afterwards. A size set in `a
 
 - Firefox has one setting, `sidebar.verticalTabs`, for landscape and portrait. `files/landscape-tabs.js` switches it when `(orientation: landscape) and (max-height: 500px)` changes. This is an event, not a timer.
 - `landscape-tabs.js` is an autoconfig file, and Firefox reads only one. It therefore runs the one of `mobile-config-firefox-furios` first. The files of that package are not changed.
-- The script writes default values only: `sidebar.verticalTabs`, `sidebar.position_start`, `sidebar.animation.enabled`, `sidebar.revamp.round-content-area` and `sidebar.verticalTabs.dragToPinPromo.dismissed`. In the profile, it only clears a user value of `sidebar.verticalTabs`.
+- The script writes default values only: `sidebar.verticalTabs`, `sidebar.position_start`, `sidebar.animation.enabled`, `sidebar.revamp.round-content-area` and `sidebar.verticalTabs.dragToPinPromo.dismissed`. In the profile, it only clears `sidebar.verticalTabs`.
 - `files/landscape-tabs.css` is a user style sheet. It is loaded through a `chrome:` address, because newer versions of Firefox refuse `file:` there.
 - A style sheet alone is not enough. With horizontal tabs drawn as a column, the tab row takes every movement of the finger and scrolls sideways (`on_touchmove` in `arrowscrollbox.js`, 151 and 162).
 

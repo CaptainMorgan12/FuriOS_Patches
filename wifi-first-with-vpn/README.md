@@ -50,8 +50,8 @@ This removes both files. The Wi-Fi in use keeps the setting until it disconnects
 
 ## Limits
 
-- VPN profiles with a negative `ipv4.dns-priority` shut out this exception too, so the patch has no effect there. This follows from the source of NetworkManager and was not tried.
-- The search domain of a router is not used while the patch is active. Short names of devices at home, like `nas`, may need their full name.
+- Short names of devices at home, like `nas`, may need their full name, because the search domain of the router is not used.
+- The patch has no effect with a VPN profile that has a negative `ipv4.dns-priority`. This follows from the source of NetworkManager and was not tried.
 - The test every 90 seconds uses a little data, on mobile data too.
 
 ## Tests

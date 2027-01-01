@@ -8,13 +8,10 @@ Changes that concern only texts or pictures are not listed.
 | 2027-01-01 | phoc-rotation-fixes | 1.5 | The text cursor stays visible above the keyboard in most Linux apps. Windows taller than the screen can be pulled up with the finger |
 | 2027-01-01 | phosh-switcher-cards, phosh-home-bar-landscape | 1.9, 1.8 | Fixed: sideways swipes over the cards were often lost or opened the app. They work from everywhere now. Also present in FuriOS |
 | 2027-01-01 | phosh-switcher-cards, phosh-home-bar-landscape | 1.9, 1.8 | A touched card has a frame only around its picture. Fixed: a black band moved up at the start of a swipe |
-| 2026-12-31 | phosh-switcher-cards | 1.8 | Fixed: the top bar and the home bar showed bright wallpaper beside an app while the app switcher opened or closed. Also present in FuriOS |
-| 2026-12-31 | phosh-home-bar-landscape | 1.7 | Fixed: the top bar and the home bar showed bright wallpaper beside an app while the app switcher opened or closed. Also present in FuriOS |
+| 2026-12-31 | phosh-switcher-cards, phosh-home-bar-landscape | 1.8, 1.7 | Fixed: the top bar and the home bar showed bright wallpaper beside an app while the app switcher opened or closed. Also present in FuriOS |
 | 2026-12-31 | keyboard-lower-split | 1.5 | Two icons, "Keyboard original" and "Keyboard split", switch between both keyboards without typing. If one does not start, the other one does |
-| 2026-12-31 | phosh-switcher-cards | 1.7 | Fixed: with the keyboard open, the lower part of the cards was empty, and it flashed when the keyboard closed. FuriOS has this fault too |
-| 2026-12-31 | phosh-home-bar-landscape | 1.6 | Fixed: with the keyboard open, the lower part of the cards was empty, and it flashed when the keyboard closed. FuriOS has this fault too |
-| 2026-12-31 | phosh-switcher-cards | 1.6 | Fixed: since 1.4, the keyboard could fold under a password prompt or on the lock screen. A touch on the password field opens it again |
-| 2026-12-31 | phosh-home-bar-landscape | 1.5 | Fixed: since 1.3, the keyboard could fold under a password prompt or on the lock screen. A touch on the password field opens it again |
+| 2026-12-31 | phosh-switcher-cards, phosh-home-bar-landscape | 1.7, 1.6 | Fixed: with the keyboard open, the lower part of the cards was empty, and it flashed when the keyboard closed. FuriOS has this fault too |
+| 2026-12-31 | phosh-switcher-cards, phosh-home-bar-landscape | 1.6, 1.5 | Fixed: since 1.4 and 1.3, the keyboard could fold under a password prompt or on the lock screen. Touching the password field opens it |
 | 2026-12-31 | keyboard-lower-split | 1.4 | Fixed: with no keyboard language set, the first opening after a start showed the terminal layout. It shows English, as on FuriOS |
 | 2026-12-31 | keyboard-lower-split | 1.3 | An open keyboard stays open when the phone is turned, also in GNOME Console. There, tap the terminal once before typing |
 | 2026-12-31 | keyboard-lower-split | 1.2 | In landscape, all 19 terminal keys and six word suggestions are in sight. A layout chosen by hand stays when the phone is turned |

@@ -22,7 +22,7 @@
 
 Portrait is unchanged. The patch is a workaround: other controls at the long edges stay affected.
 
-It contains [phosh-switcher-cards](../phosh-switcher-cards/) 1.10 and takes its place, because both replace `/usr/libexec/phosh`. Each one installs over the other, no undo needed. Holding the home bar over an Android app does not open the keyboard, because Android has its own.
+It contains [phosh-switcher-cards](../phosh-switcher-cards/) 1.10 and takes its place, because both replace `/usr/libexec/phosh`. Each one installs over the other, no undo needed.
 
 ## Install
 
@@ -48,27 +48,22 @@ If the screen stays black, the phone alone has no proven way back. The section "
 
 ## Limits
 
+- FuriOS switches on the glove mode of the touch screen at every start. The patch was tried with this mode off. With it on, the touch screen reported even fewer touches at the edge.
 - Linux apps have 8 px less height in landscape.
-- The limits of [phosh-switcher-cards](../phosh-switcher-cards/README.md#limits) apply here too. The wallpaper behind the home bar at a password prompt is there since 1.8.
-- The patch was tried with the glove mode of the touch screen switched off. FuriOS switches it on at every start, and the touch screen then reported even fewer touches at the edge.
-- An update of `phosh` replaces the program. Run `status`, then `install` again.
+- The [limits of phosh-switcher-cards](../phosh-switcher-cards/README.md#limits) apply here too.
+- An update of `phosh` replaces the program, see [FuriOS updates](../README.md#undo-and-furios-updates).
 
 ## Tests
 
-| Version | FLX1s | PC (emulated) |
+The app switcher has the same code as [phosh-switcher-cards](../phosh-switcher-cards/README.md#tests). Since its version 1.4, the results on the phone there come from this program. Only the higher bar is listed here, with the version that was tested.
+
+| Test | FLX1s | PC (emulated) |
 |---|---|---|
-| 1.9 | 2027-01-01: no black band over an Android app at the start of a swipe | Black band above the home bar over fullscreen apps: see phosh-switcher-cards 1.10 |
-| 1.8 | 2027-01-01: no black band at the start of a swipe, no grey strip below a touched card, more reliable swipes over the cards | Swipes over the cards, black band above the home bar: see phosh-switcher-cards 1.9 |
-| 1.7 | 2026-12-31: bars and app fade together | See phosh-switcher-cards 1.8 |
-| 1.6 | 2026-12-31: cards are filled while the keyboard is open | See phosh-switcher-cards 1.7 |
-| 1.5 | 2026-12-31: password prompt opens the keyboard; app switcher, search, change to an Android app, lock and unlock. Found: empty part of the cards | Password prompt after a typed PIN: the keyboard opens. In landscape, the field is in sight above the split keyboard. More: phosh-switcher-cards 1.6 |
-| 1.4 | 2026-12-30: app switcher, home bar and screen rotation | See phosh-switcher-cards 1.5 |
-| 1.3 | 2026-12-29: two rows of apps in the app switcher in landscape, cards fill their width, no keyboard behind Android apps | Home bar held in both directions over Linux and Android apps, search field with the keyboard, keyboard on the lock screen in portrait |
-| 1.3, slow swipe up over an Android app | - | Corrected after the test on the phone |
-| 1.0 | 2026-12-28: holding the home bar in landscape works better | Turn, lock screen and app switcher, with a bar of 42 px |
+| Home bar held in landscape | 2026-12-28: works better (1.0). 2026-12-30: app switcher, home bar and screen rotation (1.4) | Over Linux and Android apps in both directions, search field with the keyboard, lock screen in portrait (1.3) |
+| App switcher in landscape (1.3) | 2026-12-29: two rows of apps | - |
 | `patch.sh` | `install` | `install`, update, `undo` |
 
-**Not tested:** on a phone, the cards at the moment the keyboard closes, the prompt in landscape and the Wi-Fi prompt. Also the higher bar with the glove mode on.
+**Not tested:** the higher bar with the glove mode on. The untested points of phosh-switcher-cards about cards and prompts apply here too.
 
 ## Environment
 

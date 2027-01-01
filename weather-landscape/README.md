@@ -35,8 +35,7 @@ The original comes back. Close and open Weather afterwards. `sh patch.sh status`
 
 ## Limits
 
-- An update of `gnome-weather` replaces the file, and the page is cut off again. Run `status`, then `install` again. `dpkg -V gnome-weather` reports the file as changed.
-- The script stops at another version of the package. `--force` installs anyway, after a backup. The app may then not start.
+- An update of `gnome-weather` replaces the file, and the page is cut off again, see [FuriOS updates](../README.md#undo-and-furios-updates).
 
 ## Tests
 

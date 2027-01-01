@@ -53,35 +53,35 @@ sudo andromeda shell -- wm user-rotation free
 
 ## Limits
 
-- Android covers the whole screen. A touch at the top edge shows the bars of the phone. A swipe from the bottom edge opens the app switcher; with phoc-rotation-fixes older than 1.3, it shows the bars first.
-- Text is about 15 % larger than before. `andromeda app launch com.android.settings` opens Android's settings, where "Display size and text" changes it.
-- The rotation of the phone decides. Android's own switch for auto-rotate has no effect. It is on, because apps read it.
-- **Apps that only allow portrait** can look stretched in landscape or need more scrolling. Some keep small bars at the sides, because they refuse other sizes and set a longest shape. This command brings back the narrow strip for all of them, after Android was switched off and on:
+- Apps that only allow portrait can look stretched in landscape or need more scrolling. Some keep small bars at the sides. This command brings back the narrow strip for all of them, after Android was switched off and on:
 
   ```sh
   sudo andromeda shell -- setprop persist.furios_patches.fill false
   ```
 
-- Apps that only allow landscape stay small in portrait.
-- **Android is upside down in landscape** if FuriOS has changed phoc. This command corrects it, after Android was switched off and on:
+- If FuriOS changes phoc, Android can be upside down in landscape. This command corrects it, after Android was switched off and on:
 
   ```sh
   sudo andromeda shell -- setprop persist.andromeda.invert_buffer_transform false
   ```
 
-- FuriOS updates do not remove the files, so this composer would hide a newer one. Switch Android off before an update, and run `sh patch.sh status` after it.
-- The script stops at another Android image. `--force` installs anyway. Android may then not start; `undo` helps.
+- Text is about 15 % larger than before. "Display size and text" in Android's settings changes it (`andromeda app launch com.android.settings`).
+- Android's own switch for auto-rotate has no effect. The rotation of the phone decides.
+- Apps that only allow landscape stay small in portrait.
+- Without phoc-rotation-fixes, a swipe from the bottom edge shows the bars of the phone first, before the app switcher opens.
+- Switch Android off before a FuriOS update, and run `sh patch.sh status` after it. The files stay, so this composer would hide a newer one.
+- With `--force` on another Android image, Android may not start. `undo` helps.
 
 ## Tests
 
-| Version | FLX1s | Other |
+| Test | FLX1s | Other |
 |---|---|---|
-| 1.2 | 2026-12-29: Android apps turn in both directions | Tablet with Waydroid, Android 13: apps see auto-rotate as on |
-| 1.1 | 2026-12-29: apps that only allow portrait fill the width in landscape | The same tablet: they fill the display |
-| 1.0 | 2026-12-24: four starts of Android, landscape in both directions, touch, keyboard, lock and unlock | PC (emulated): the composer with a stand-in for Android, without a graphics chip |
+| Android apps turn in both directions (1.2) | 2026-12-29: they turn | Tablet with Waydroid, Android 13: apps see auto-rotate as on |
+| Apps that only allow portrait (1.1) | 2026-12-29: they fill the width in landscape | The same tablet: they fill the display |
+| Start of Android, touch, keyboard, lock and unlock (1.0) | 2026-12-24: four starts, landscape in both directions | PC (emulated): the composer with a stand-in for Android, without a graphics chip |
 | `patch.sh` | `install` | PC (emulated): `install`, `undo` |
 
-The tablet ran without this composer.
+The number in brackets is the version that was tested. The tablet ran without this composer.
 
 **Not tested:** Andromeda's original `images.py`. The test phone had other display size settings in it, which this composer does not read.
 
@@ -96,6 +96,8 @@ The tablet ran without this composer.
 | Source | [waydroid/android_hardware_waydroid@03a4e99](https://github.com/waydroid/android_hardware_waydroid/commit/03a4e996306ebbf394ad43a2d07d5a3a7b608719), LineageOS 20 |
 
 ## For maintainers
+
+Apps that refuse other sizes and also set a longest shape keep the bars in landscape. Android's auto-rotate stays on, because apps check it.
 
 In `hwcomposer/wayland-hwc.cpp`, `xdg_surface_handle_configure` and `choose_width_height()` use only the first configure. The patches cancel the output transform with `wl_surface.set_buffer_transform` and report it in `andromeda.output_rotation`.
 

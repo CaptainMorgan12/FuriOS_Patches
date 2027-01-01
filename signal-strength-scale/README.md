@@ -48,10 +48,8 @@ The original comes back with the same restart. `sh patch.sh status` shows whethe
 
 ## Limits
 
-- Only the display changes. The reception stays the same.
 - 2G and 3G use the same scale, so their bars now show too much.
-- A FuriOS update keeps the patched file, or asks if FuriLabs has changed it.
-- Another version of the file is patched only if every line fits, with a warning.
+- Only the display changes. The reception stays the same.
 
 ## Tests
 

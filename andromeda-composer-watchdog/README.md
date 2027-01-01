@@ -35,10 +35,8 @@ The original comes back with the same restart. `sh patch.sh status` shows whethe
 
 ## Limits
 
-- The composer can still crash by itself at a start ("threadpool cannot be shrunk"). [android-rotation](../android-rotation/) contains a fix for that.
-- An update of `andromeda` replaces the file, and the fault returns. Run `status`, then `install` again.
-- Another version of the file is patched only if every line fits, with a warning.
-- One safeguard leaves a newer container alone. It works only with [pull request 15](https://github.com/FuriLabs/andromeda/pull/15) of FuriLabs/andromeda, which the test phone had. Without it, the rest of the patch works.
+- The composer can still crash by itself at a start. [android-rotation](../android-rotation/) contains a fix for that.
+- An update of `andromeda` replaces the file, see [FuriOS updates](../README.md#undo-and-furios-updates).
 
 ## Tests
 
@@ -61,3 +59,5 @@ The original comes back with the same restart. `sh patch.sh status` shows whethe
 ## For maintainers
 
 The fault is in `monitor_composer`, `tools/actions/statechange_server.py`. The pipe and the redirection are passed to `lxc-attach … lshal` as arguments. In addition, a single check after 5 seconds can meet a composer that init has just restarted. The change is in [`composer-check.patch`](patches/composer-check.patch).
+
+One safeguard leaves a newer container alone. It works only with [pull request 15](https://github.com/FuriLabs/andromeda/pull/15) of FuriLabs/andromeda, which the test phone had. Without it, the rest of the patch works.

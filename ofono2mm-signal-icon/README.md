@@ -35,9 +35,7 @@ The originals come back with the same restart. `sh patch.sh status` shows whethe
 
 ## Limits
 
-- An update of `ofono2mm` replaces the files, and the fault returns. Run `status`, then `install` again.
-- Another version of the files is patched only if every line fits, with a warning.
-- The patch works alone or with [ofono2mm-band-71](../ofono2mm-band-71/), in any order.
+- An update of `ofono2mm` replaces the files, see [FuriOS updates](../README.md#undo-and-furios-updates).
 
 ## Tests
 

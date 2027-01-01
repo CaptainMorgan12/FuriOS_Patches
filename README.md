@@ -1,6 +1,10 @@
 # FuriOS_Patches
 
-Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the screen turns without glitches, and the keyboard leaves more room for the text. In most Linux apps, the cursor stays visible. Apps taller than the screen in landscape can be pulled into sight. Mobile signal and Wi-Fi work reliably, and Firefox shows more of a website in landscape.
+Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, and the screen turns without glitches. The keyboard leaves more room for the text, and in most Linux apps the cursor stays visible. Tall apps can be pulled into sight in landscape.
+
+The signal icons appear after a restart, Wi-Fi connects at the first try, and Firefox shows more of a website.
+
+A menu shows, installs and removes the ten patches and two options: [Install](#install).
 
 ![The app switcher while the phone is turned to landscape and back, before and after the patches, 10 times slower](media/rotation.webp)
 
@@ -13,19 +17,17 @@ Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the
 
 </details>
 
-The recording was made on a PC that emulates FuriOS, with the same programs as on the phone. A stand-in replaces Android, and the apps are drawn. A real phone turns faster, and its timing can differ.
+Recorded on a PC that emulates FuriOS, with phoc-rotation-fixes 1.3 and phosh-switcher-cards 1.4. A stand-in replaces Android, and the apps are drawn. A real phone turns faster, and its timing can differ.
 
-<img src="media/tall-window.webp" width="460" alt="A mail form that is taller than the screen, in landscape. Above, FuriOS: the lower part is cut off, and the cursor is hidden when the keyboard opens. Below, with the patch: the finger pulls the last line into sight, and the cursor stays visible above the keyboard">
+<img src="media/tall-window.webp" width="460" alt="Mail form taller than the screen, in landscape. Above, FuriOS: lower part cut off, cursor hidden behind the keyboard. Below, with the patch: the finger pulls the last line into sight, the cursor stays visible">
 
 *A window that is taller than the screen, at real speed. Top: FuriOS. Bottom: with [phoc-rotation-fixes](phoc-rotation-fixes/README.md#windows-taller-than-the-screen). Both with keyboard-lower-split. The circle marks the finger. Recorded on a PC like the animation above.*
 
-![The on-screen keyboard in landscape. Left: FuriOS, the keyboard hides the text field. Right: lower and split, the text field is visible, word suggestions in two columns](media/keyboard-landscape.png)
+![The on-screen keyboard in landscape. Left: FuriOS, the text field is hidden. Right: lower and split, the text field is visible](media/keyboard-landscape.png)
 
 ![Number pad in landscape and portrait. Left: FuriOS. Right: lower, in landscape split](media/keyboard-number-pad.png)
 
 *The on-screen keyboard with word suggestions, and the number pad for PIN fields. Left: FuriOS. Right: with [keyboard-lower-split](keyboard-lower-split/). More pictures: [All layouts](keyboard-lower-split/README.md#all-layouts).*
-
-A menu shows, installs and removes the ten patches and two options: [Install](#install).
 
 **Unofficial, without any warranty.** FuriLabs has neither made nor checked these patches. They were tested on one FLX1s with the versions listed below. Other versions may work too.
 
@@ -42,9 +44,9 @@ The numbers are the same as in the menu. A patch with two folders is installed a
 | 3 | **Android rotation** ([android-rotation](android-rotation/) 1.2, [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0) | Android apps are cut off after a turn. Android sometimes has no internet, because FuriOS stops its display program (composer) | Android fills the screen in every direction and looks sharp. The composer keeps running | Phone. Android has to be off |
 | 4 | **Android autostart** ([android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0) | The phone's interface can crash while the password is typed after a restart | Android waits until the typing is finished | None |
 | 5 | **Split keyboard** ([keyboard-lower-split](keyboard-lower-split/) 1.5) | In landscape, the keyboard hides the text field. It closes in the terminal at a turn | Lower, and split in landscape. All terminal keys are in sight. It stays open at a turn | None |
-| 6 | **Mobile signal** ([ofono2mm-signal-icon](ofono2mm-signal-icon/) 1.0, [signal-strength-scale](signal-strength-scale/) 1.0) | The signal and "4G" icons are sometimes missing after a restart. One bar although LTE works well | The icons always appear, and the bars match the signal | Phone |
+| 6 | **Mobile signal** ([ofono2mm-signal-icon](ofono2mm-signal-icon/) 1.0, [signal-strength-scale](signal-strength-scale/) 1.0) | The signal and "4G" icons are sometimes missing after a restart. One bar although LTE works well | The icons appear after a restart, and the bars match the signal | Phone |
 | 7 | **Wi-Fi** ([wifi-dhcp-broadcast](wifi-dhcp-broadcast/) 1.0, [wifi-first-with-vpn](wifi-first-with-vpn/) 1.0) | Wi-Fi connects only after many tries. With a VPN, mobile data is used although Wi-Fi is connected | It connects at the first try and is used before mobile data | Phone |
-| 8 | **Small wallpapers** ([lean-wallpapers](lean-wallpapers/) 1.0) | GNOME's wallpapers have 4096 x 4096 pixels and take up to 256 MB of memory | The same pictures in the size of the screen, about 10 MB | None |
+| 8 | **Small wallpapers** ([lean-wallpapers](lean-wallpapers/) 1.0) | GNOME's wallpapers have 4096 x 4096 pixels and take up to 256 MB of memory | The same pictures in the size of the screen, about 10 MB (calculated) | None |
 | 9 | **Weather landscape** ([weather-landscape](weather-landscape/) 1.0) | In landscape, the lower part of GNOME Weather cannot be reached | The page scrolls up and down | None |
 | 10 | **Firefox tabs** ([firefox-landscape-tabs](firefox-landscape-tabs/) 1.0) | The row of tabs takes height in landscape. In portrait, one tab is in sight | Landscape: a list at the right, 269 instead of 224 points for websites. Portrait: about 2.2 tabs | Firefox |
 
@@ -71,28 +73,19 @@ Unpacking installs nothing. The last line starts the menu and asks for the passw
 
 If Android is still on, only one half of number 3 is installed, and the menu says what is missing. Switch Android off and enter `3`.
 
-| State in the menu | Meaning |
-|---|---|
-| `ok` | Installed and up to date |
-| `reboot` | Installed, active after a restart |
-| `update` | Older version, damaged, put in place by hand, or replaced by a FuriOS update |
-| `new` | Not installed |
-| `1 of 2` | One of its two folders is installed. The missing one is named below the table |
-| `option` | Optional, only for some phones |
-| `!` | Not possible now. The reason is below the table |
+The menu shows what can be entered:
 
-| Input | Effect |
-|---|---|
-| `a` | Installs what is missing, except the options, and updates the rest |
-| `u` | Updates only what is installed |
-| `3` or `3 5` | Installs or updates only these numbers |
-| `2b` or `6b` | Installs this option |
-| `r 3` | Removes number 3 and its option. The original files come back |
-| `r 2b` | Removes only the option |
-| `c` | Checks again |
-| `q` | Quits. If a restart is needed, it asks once |
+- `a` installs what is missing and updates the rest. `u` only updates.
+- `3` installs only number 3, `r 3` removes it. The original files come back.
+- The options 2b and 6b are installed only by their number. 2b contains number 2 and takes its place. `r 2b` removes only the option.
 
-`u` is shown if something can be updated, and `a` if something is missing. The option 2b contains number 2 and takes its place. `a`, `u` and `2` then keep it up to date.
+| State | Meaning |
+|---|---|
+| `ok` | Up to date |
+| `reboot` | Active after a restart |
+| `update` | Older, changed, or replaced by a FuriOS update |
+| `new`, `option` | Not installed |
+| `1 of 2`, `!` | Incomplete, or not possible now. The reason is below the table |
 
 **Later updates:** run the same three lines again and enter `u`. `a` also adds new patches. [CHANGELOG.md](CHANGELOG.md) lists what has changed.
 
@@ -108,16 +101,14 @@ sh FuriOS_Patches-main/patches.sh undo wifi-dhcp-broadcast
 Every folder also has its own `patch.sh` with `check`, `install`, `status` and `undo`. The scripts need their whole folder. `git clone https://github.com/CaptainMorgan12/FuriOS_Patches.git` needs a version of git that supports SHA-256 repositories.
 
 - The scripts save the original files in `/var/lib/furios-patches` before they change them.
-- They stop if the version on the phone does not fit. Text files are still patched if every line fits. Complete programs need `--force`, which makes a backup first.
+- They stop if the version on the phone does not fit. Text files are still patched if every line fits, with a warning. Complete programs need `--force`, which makes a backup first. The program may then not start.
 - `--no-prompt` skips the question about the restart.
 
 ## Good to know
 
 - **Android rotation needs both of its folders.** Without andromeda-composer-watchdog, FuriOS stops this composer too. Numbers 1 and 2 remove the black areas and correct the cards in the app switcher.
-- **App switcher and higher home bar replace the same file.** One of the two is installed at a time. Each one installs over the other.
-- **phosh-rotation-fixes is contained in number 2.** Where it is installed, the menu shows `update` and replaces it. [Its folder](phosh-rotation-fixes/) stays.
-- **A card in the app switcher shows which app is open,** not its present content.
-- **keyboard-lower-split needs phoc-rotation-fixes 1.2 or newer,** if that patch is installed. With 1.1 the screen can stay in landscape while the keyboard is open.
+- **[phosh-rotation-fixes](phosh-rotation-fixes/) is contained in number 2.** Where it is installed, the menu shows `update` and replaces it.
+- **keyboard-lower-split needs phoc-rotation-fixes 1.2 or newer,** if that patch is installed.
 - **Android can be upside down in landscape after a FuriOS update.** [android-rotation](android-rotation/README.md#limits) has the command for this.
 - All other patches are independent of each other.
 
@@ -125,7 +116,7 @@ Every folder also has its own `patch.sh` with `check`, `install`, `status` and `
 
 `r` in the menu, or `sh patch.sh undo` in the folder of a patch, puts the original files back.
 
-A FuriOS update can replace a patched file. The old fault then returns, and nothing else breaks. Start the menu after an update and enter `u`. With android-rotation, switch Android off before a FuriOS update.
+A FuriOS update can replace a patched file. The old fault then returns, and nothing else breaks. Start the menu after an update and enter `u`, or run `status` and `install` in the folder. With android-rotation, switch Android off before a FuriOS update.
 
 | Patch | At a FuriOS update |
 |---|---|
@@ -134,34 +125,30 @@ A FuriOS update can replace a patched file. The old fault then returns, and noth
 | signal-strength-scale | Stays, or the update asks |
 | All others | Can be replaced |
 
+`dpkg -V <package>` reports patched files as changed.
+
 ## What was tested
 
-The README of every folder lists its tests. "Emulated" means that the programs of FuriOS ran on a PC, without the kernel, screen, graphics chip and modem of the phone.
+The README of every folder lists its tests. On the FLX1s, the patches ran with the versions under [Environment](#environment). "Emulated" means that the programs of FuriOS ran on a PC, without the kernel, screen, graphics chip and modem of the phone.
 
-| Component | Version | FLX1s | PC |
-|---|---|---|---|
-| FuriOS | forky, VERSION 14.0, kernel 4.19.325-furiphone-radon | Yes | Packages and files, emulated |
-| phoc | 0.58.0-1+furios1 (998aaee) | Yes | Emulated, and built from the same source |
-| phosh | 0.58.0-1+furios0 (bf5f21f) | Yes | Emulated |
-| phosh and phoc | 0.59, with and without the source patches that fit | No | Built from Debian's source |
-| Composer of Android | Android image 20-20250417 | Yes | Emulated, without a real Android |
-| Andromeda | 2.0.3 (92a235f) | Yes | Files only |
-| ofono2mm | 1.9.1 (82d43ea) | Yes | Without a real modem |
-| Keyboard (phosh-osk-stevia) | 0.57.0-2 | Yes | Emulated |
-| gnome-backgrounds | 51 | Yes | Yes, with two updates |
-| GNOME Weather | 50.0-3 | Yes | Layout, with stand-ins for the forecast |
-| Firefox | 151.0.4-1 | Yes | Without a visible window |
+| On the PC | How |
+|---|---|
+| phoc, phosh, keyboard, composer of Android | Emulated, without a real Android. phoc was also built from the same source |
+| phosh and phoc 0.59 | Built from Debian's source, with and without the source patches that fit. Not tried on a phone |
+| Andromeda | Files only |
+| ofono2mm | Without a real modem |
+| GNOME Weather | Layout, with stand-ins for the forecast |
+| Firefox | Without a visible window |
+| gnome-backgrounds 51 | With two updates |
 
 | Script | FLX1s | PC (emulated) |
 |---|---|---|
 | `patch.sh` | `install` of all in earlier versions, except phosh-switcher-cards, phosh-rotation-fixes, weather-landscape and firefox-landscape-tabs | `install` and `undo` of all |
-| `patches.sh` 2.1 | 2026-12-31: `u`, then a restart | `u` from the version before, removal, ten entries on a narrow screen |
-| `patches.sh` 2.0 | The table, with everything installed | New, partly installed, older and damaged files, Android on, removal of every number |
-| `patches.sh` 1.2 | `a`, and installing by number | - |
-
-**Not tested:** `undo` on a phone, and on the PC the state `reboot` and the question about the restart. Since 1.4, phosh-switcher-cards ran on the phone only as part of phosh-home-bar-landscape.
+| `patches.sh` | 2026-12-31: `u`, then a restart (2.1). Earlier: `a`, and installing by number (1.2) | 2.1: `u` from the version before, removal, a narrow screen. 2.0: new, partly installed, older and damaged files, Android on |
 
 On that phone most files were already in place by hand, so the scripts mainly took them over.
+
+**Not tested:** `undo` on a phone, and on the PC the state `reboot` and the question about the restart.
 
 ## Environment
 

@@ -41,10 +41,6 @@ sh patch.sh undo
 
 This removes the file and needs the same restart. `sh patch.sh status` shows whether the patch is active.
 
-## Limits
-
-- Updates do not touch the file.
-
 ## Tests
 
 | Version | FLX1s | PC |

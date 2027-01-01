@@ -56,9 +56,7 @@ The original comes back with the same restart. If band 71 is on, it stays on unt
 - The patch only helps where the network uses this band. The test phone stayed on band 66.
 - Settings does not show band 71 and switches it off if any band is changed there. Run `enable` again then.
 - Mobile data can hang after a change of the bands. Switch it off and on once.
-- An update of `ofono2mm` replaces the file. Run `status`, then `install` again.
-- Another version of the file is patched only if every line fits, with a warning.
-- The patch works alone or with [ofono2mm-signal-icon](../ofono2mm-signal-icon/), in any order.
+- An update of `ofono2mm` replaces the file, see [FuriOS updates](../README.md#undo-and-furios-updates).
 
 ## Tests
 

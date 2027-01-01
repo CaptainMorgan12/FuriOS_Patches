@@ -13,6 +13,8 @@ GNOME's wallpapers get the size of the screen. They need less memory, and the wa
 
 The script makes a small copy of every picture that is larger than needed. It deletes the large file and puts a link to the copy in its place. Names and settings stay the same, and colours are converted. Personal photos and SVG pictures are not touched.
 
+`dpkg-divert` and `path-exclude` (`/etc/dpkg/dpkg.cfg.d/lean-wallpapers`) keep updates from bringing the large files back.
+
 ## Install
 
 The [menu](../README.md#install) installs it as entry "Small wallpapers". Without the menu:
@@ -37,10 +39,8 @@ This downloads the original pictures from the package sources of the system. If 
 
 ## Limits
 
-- Updates do not bring the large files back. The script uses `dpkg-divert` and `path-exclude` (`/etc/dpkg/dpkg.cfg.d/lean-wallpapers`) for this.
-- If an update adds new wallpapers, run `install` again.
 - On a 4K monitor the small pictures look softer.
-- `dpkg -V gnome-backgrounds` reports the replaced files as changed.
+- If an update adds new wallpapers, run `install` again.
 
 ## Tests
 

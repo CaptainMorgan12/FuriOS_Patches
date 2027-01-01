@@ -8,7 +8,6 @@ What changes with phosh-switcher-cards:
 
 - Apps in the app switcher are upright at once instead of after a moment, and their pictures fill the cards.
 - The on-screen keyboard no longer opens behind Android apps.
-- Memory with eight open windows was 526 MiB instead of 519 MiB, measured on a PC with version 1.0.
 
 To keep this patch, do not choose `a`, `u` or number 2 in the menu. The folder gets no further changes.
 

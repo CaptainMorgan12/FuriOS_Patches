@@ -34,9 +34,8 @@ This removes the two files and takes effect with the next start of the phone. `s
 
 ## Limits
 
-- The patch avoids the crash and does not repair the cause. If Android is started by hand while the keyboard is open, phosh can still crash.
+- If Android is started by hand while the keyboard is open, phosh can still crash. The patch does not repair the cause.
 - If the keyboard does not answer, Android starts as before.
-- Updates of `andromeda` do not touch the two files.
 
 ## Tests
 
