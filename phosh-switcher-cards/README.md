@@ -72,6 +72,7 @@ If all is well, stop it with `sudo systemctl stop phosh-undo.timer`. Otherwise t
 - An app without a picture for the current direction shows only its icon until the keyboard closes, for example if it started while the keyboard was open.
 - When the keyboard closes, the app switcher stays small for a moment. Its upper part can be missing in one frame. FuriOS has both effects too.
 - Over fullscreen and Android apps, the home bar is only a line with a soft shadow. Pulled out from the top edge, the top bar has its background there, the home bar does not.
+- At a password prompt, the keyboard pushes the home bar up. Since 1.9, the wallpaper shows through behind the bar there, in a strip of 30 px above the keyboard.
 - A touch that moves more than 8 points no longer opens a card. On FuriOS the limit is 16 points.
 - With the setting `glass-theme` of FuriOS, the bars beside an app no longer have a tint of the wallpaper.
 - A web page inside an app can be shown on the card in the size it had before the turn.
@@ -113,7 +114,9 @@ The versions since 1.4 ran on the phone as part of phosh-home-bar-landscape, whi
 
 The test of half turned cards was made before the last change of 1.4, which only concerns the keyboard.
 
-**Not tested:** the program in this folder on a phone, the home bar with `glass-theme`, on a phone the cards at the moment the keyboard closes, a touch on the password field and the prompt in landscape on a phone, the prompts for Wi-Fi and administrator rights, a hardware keyboard.
+**Not tested:** the program in this folder on a phone, the home bar with `glass-theme`, on a phone the cards at the moment the keyboard closes and the prompt in landscape, the prompts for Wi-Fi and administrator rights, a hardware keyboard.
+
+At a password prompt, the keyboard cannot be closed by hand. A touch on the field is only needed if it closes for another reason, and was tested on the PC only.
 
 Most tests on the PC used the program of phosh-home-bar-landscape, with the same code. The one in this folder passed the tests of 1.9 and 1.10 in portrait: swipes from three places and the black band.
 

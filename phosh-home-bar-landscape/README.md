@@ -49,7 +49,7 @@ If the screen stays black, the phone alone has no proven way back. The section "
 ## Limits
 
 - Linux apps have 8 px less height in landscape.
-- The limits of [phosh-switcher-cards](../phosh-switcher-cards/README.md#limits) apply here too.
+- The limits of [phosh-switcher-cards](../phosh-switcher-cards/README.md#limits) apply here too. The wallpaper behind the home bar at a password prompt is there since 1.8.
 - The patch was tried with the glove mode of the touch screen switched off. FuriOS switches it on at every start, and the touch screen then reported even fewer touches at the edge.
 - An update of `phosh` replaces the program. Run `status`, then `install` again.
 
@@ -68,7 +68,7 @@ If the screen stays black, the phone alone has no proven way back. The section "
 | 1.0 | 2026-12-28: holding the home bar in landscape works better | Turn, lock screen and app switcher, with a bar of 42 px |
 | `patch.sh` | `install` | `install`, update, `undo` |
 
-**Not tested:** on a phone, the cards at the moment the keyboard closes, a touch on the password field, the prompt in landscape and the Wi-Fi prompt. Also the higher bar with the glove mode on.
+**Not tested:** on a phone, the cards at the moment the keyboard closes, the prompt in landscape and the Wi-Fi prompt. Also the higher bar with the glove mode on.
 
 ## Environment
 
