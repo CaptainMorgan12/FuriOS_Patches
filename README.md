@@ -1,6 +1,6 @@
 # FuriOS_Patches
 
-Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the screen turns without glitches, and the keyboard leaves more room for the text without hiding the cursor. Mobile signal and Wi-Fi work reliably, and Firefox shows more of a website in landscape.
+Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the screen turns without glitches, and the keyboard leaves more room for the text without hiding the cursor. Apps that are taller than the screen in landscape can be pulled into sight. Mobile signal and Wi-Fi work reliably, and Firefox shows more of a website in landscape.
 
 ![The app switcher while the phone is turned to landscape and back, before and after the patches, 10 times slower](media/rotation.webp)
 
@@ -15,15 +15,15 @@ Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the
 
 The recording was made on a PC that emulates FuriOS, with the same programs as on the phone. A stand-in replaces Android, and the apps are drawn. A real phone turns faster, and its timing can differ.
 
+![A mail form that is taller than the screen, in landscape. Above, FuriOS: the lower part is cut off, and the cursor is hidden when the keyboard opens. Below, with the patch: the finger pulls the last line into sight, and the cursor stays visible above the keyboard](media/tall-window.webp)
+
+*A window that is taller than the screen, at real speed. Top: FuriOS. Bottom: with [phoc-rotation-fixes](phoc-rotation-fixes/README.md#windows-taller-than-the-screen). Both with keyboard-lower-split. The circle marks the finger. Recorded on a PC like the animation above.*
+
 ![The on-screen keyboard in landscape. Left: FuriOS, the keyboard hides the text field. Right: lower and split, the text field is visible, word suggestions in two columns](media/keyboard-landscape.png)
 
 ![Number pad in landscape and portrait. Left: FuriOS. Right: lower, in landscape split](media/keyboard-number-pad.png)
 
 *The on-screen keyboard with word suggestions, and the number pad for PIN fields. Left: FuriOS. Right: with [keyboard-lower-split](keyboard-lower-split/). More pictures: [All layouts](keyboard-lower-split/README.md#all-layouts).*
-
-![A text in landscape and a form in portrait with the keyboard open. Left: the cursor is hidden behind the keyboard. Right: it is visible above the keyboard](media/cursor-above-keyboard.png)
-
-*The text cursor with the keyboard open. Right: with [phoc-rotation-fixes](phoc-rotation-fixes/README.md#text-cursor-and-keyboard).*
 
 A menu shows, installs and removes the ten patches and two options: [Install](#install).
 
@@ -37,7 +37,7 @@ The numbers are the same as in the menu. A patch with two folders is installed a
 
 | No. | Patch | Without it | With it | Restart |
 |---|---|---|---|---|
-| 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.5) | Parts of the screen are black during a turn, and bars stay over Android apps. The keyboard hides the text cursor | The last picture stays until everything is redrawn. Bars are hidden after a swipe. The cursor stays visible above the keyboard | Phone or shell |
+| 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.5) | Parts of the screen are black during a turn. Bars stay over Android apps. The keyboard hides the text cursor. Tall windows are cut off | The last picture stays until all is redrawn. The cursor stays visible above the keyboard. Windows taller than the screen can be pulled into sight | Phone or shell |
 | 2 | **App switcher** ([phosh-switcher-cards](phosh-switcher-cards/) 1.9) | The screen gets stuck in the wrong direction, and the rotation lock is lost. With number 3, cards of Android apps are stretched | Direction and lock are right. Cards are upright and filled | Phone or shell |
 | 3 | **Android rotation** ([android-rotation](android-rotation/) 1.2, [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0) | Android apps are cut off after a turn. Android sometimes has no internet, because FuriOS stops its display program (composer) | Android fills the screen in every direction and looks sharp. The composer keeps running | Phone. Android has to be off |
 | 4 | **Android autostart** ([android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0) | The phone's interface can crash while the password is typed after a restart | Android waits until the typing is finished | None |

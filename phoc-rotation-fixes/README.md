@@ -1,6 +1,6 @@
 # phoc-rotation-fixes
 
-The text cursor stays visible above the on-screen keyboard. The screen turns without black areas, panels no longer sweep over it, and no bars stay over Android apps.
+The text cursor stays visible above the on-screen keyboard, and apps that are taller than the screen can be pulled into sight. The screen turns without black areas, panels no longer sweep over it, and no bars stay over Android apps.
 
 **Works on:** FuriPhone FLX1s with FuriOS only. Not tested on other phones with Phosh, such as the Librem 5 or the PinePhone.
 
@@ -30,6 +30,21 @@ The text cursor stays visible above the on-screen keyboard. The screen turns wit
 - The last picture stays for 1 second at most. This happens if a program hangs, or if the phone is turned back and forth quickly. The log then says "didn't adjust to the rotated output in time".
 - If a chosen Android app does not draw within 1 second, its old picture appears as before.
 
+## Windows taller than the screen
+
+In landscape, 313 points of height are free at 200 % scale, and 149 with the split keyboard. Some apps need more, for example Usage (360), Software (400) and a mail app (600).
+
+| | Without it | With it |
+|---|---|---|
+| App that is taller than the screen in landscape | The lower part is cut off and cannot be reached | The finger pulls it into sight, with the keyboard open or closed |
+
+![A mail form that is taller than the screen, in landscape. Above, FuriOS: the lower part is cut off, and the cursor is hidden when the keyboard opens. Below, with the patch: the finger pulls the last line into sight, and the cursor stays visible above the keyboard](../media/tall-window.webp)
+
+*At real speed. Top: FuriOS. Bottom: with this patch. Both with keyboard-lower-split. The circle marks the finger. Recorded on a PC that emulates the phone, with a mail form drawn for this project.*
+
+- A finger that moves up or down takes the window along until its edge is in sight. Then the content of the app scrolls. The app needs no change.
+- A pulled window stays in place until the cursor moves or the finger pulls it back.
+
 ## Text cursor and keyboard
 
 | Keyboard open | Without it | With it |
@@ -46,8 +61,6 @@ The text cursor stays visible above the on-screen keyboard. The screen turns wit
 *Drawn on a PC that emulates the phone, with test apps.*
 
 - The app has 0.1 seconds to scroll by itself. If the keyboard still hides the cursor, the window moves up as far as needed. It moves back when the keyboard closes.
-- A window that is taller than the screen can be pulled up and down with the finger, also without the keyboard. The window moves first, then its content scrolls.
-- A pulled window stays in place until the cursor moves.
 
 **Switching it off:** add these lines to `/etc/phosh/phoc.ini` and restart the phone.
 
@@ -100,6 +113,7 @@ If all is well, stop it with `sudo systemctl stop phoc-undo.timer`. Otherwise th
 - Mails with more than about 25 lines report a wrong place of the cursor. Pull the window with the finger then.
 - Firefox and scrolled web pages report a wrong place too. Firefox is left out, so its window cannot be pulled either.
 - With the keyboard open, a window can be pulled beyond its text.
+- Pulling over a text can also select a part of it. A tap ends the selection.
 - Linux apps in full-screen mode can still show black areas.
 - If a finger rests on the home bar during a turn, the panel still slides once.
 - An update of `phoc` replaces the program, and the old faults return. Run `status`, then `install` again. `dpkg -V phoc` reports the file as changed.
@@ -110,6 +124,7 @@ If all is well, stop it with `sudo systemctl stop phoc-undo.timer`. Otherwise th
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
 | 1.5, cursor | 2027-01-01: text in landscape in sight above the keyboard, window pulled to its last line, app switcher, normal use for some hours | Table below |
+| 1.5, tall window | Included above | A mail app with a smallest height of 600 points: the last line is reached by pulling with the keyboard closed |
 | 1.5, turn | - | With the build before the final one: no black areas in 36 turns, late Android app 0 of 24, as with 1.4 |
 | 1.4 | 2026-12-30: screen rotation, app switcher and home bar | A chosen Android app with its old picture: 0 of 12 (before: 12 of 12, for about 130 ms) |
 | 1.0 to 1.3 | 2026-12-24 to 29: home screen, Linux and Android apps, quick settings, lock screen, turn with the keyboard open | Black areas, measured with a build for the PC and phosh 0.59 |
@@ -124,9 +139,12 @@ If all is well, stop it with `sudo systemctl stop phoc-undo.timer`. Otherwise th
 | Firefox | 2 of 5 | 2 of 5 |
 
 - The cursor was measured with a build of the same source for the PC. The program in this folder started there, moved a window, turned and closed the keyboard.
+- For the animation, FuriLabs' phoc and this version were built for the PC.
 - The mail app was tested on the PC with up to 24 lines, written one by one in landscape.
 
-**Not tested:** two displays, scales other than 200 %, the lock screen with a moved window, marking text in a pulled window, a turn with a pulled window, reading long mails. On the phone, the moment in which an Android app comes to the front was not looked at on its own.
+**Not tested:** two displays, scales other than 200 %, the lock screen with a moved window, marking text in a pulled window, a turn with a pulled window, reading long mails.
+
+Usage and Software were only measured; pulling was not tried there. On the phone, the moment in which an Android app comes to the front was not looked at on its own.
 
 ## Environment
 
