@@ -86,9 +86,9 @@ The versions since 1.4 ran on the phone as part of phosh-home-bar-landscape, whi
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
-| 1.9, thumb-like swipes over the cards: slow, slanted start, arc of 10 to 20 degrees | - | Portrait: 59 of 59 follow, none opens an app (1.8: 12, 7). Landscape: 32 of 32, none (1.8: 8, 12) |
+| 1.9, thumb-like swipes over the cards: slow, slanted start, arc of 10 to 20 degrees | 2027-01-01: more reliable (home bar 1.8) | Portrait: 59 of 59 follow, none opens an app (1.8: 12, 7). Landscape: 32 of 32, none (1.8: 8, 12) |
 | 1.9, card swiped up in the same way | - | Closed 4 of 4 (1.8: 3 of 4) |
-| 1.9, black band above the home bar, 20 short swipes, both directions | - | 0 of 20 (1.8: 20 of 20) |
+| 1.9, black band above the home bar, 20 short swipes, both directions | 2027-01-01: no band, no grey strip below a touched card (home bar 1.8) | 0 of 20 (1.8: 20 of 20) |
 | 1.8, app opened from the app switcher, ten times: frames in which a bar differs by more than 5 % from the app | 2026-12-31: bars and app fade together (home bar 1.7) | Home bar 0 to 2 (1.7 and FuriOS: about 24). Top bar 0 to 5 (about 35) |
 | 1.8, app switcher held 50, 200 and 600 px up | - | Both bars have the same share of the wallpaper as the app: 10, 35 and 78 % (1.7: always 100 %) |
 | 1.8, home bar held, Android apps, lock screen, both directions | - | 27 of 27 as expected |
@@ -112,7 +112,7 @@ The versions since 1.4 ran on the phone as part of phosh-home-bar-landscape, whi
 
 The test of half turned cards was made before the last change of 1.4, which only concerns the keyboard.
 
-**Not tested:** the program in this folder and the changes of 1.9 on a phone, the home bar with `glass-theme`, on a phone the cards at the moment the keyboard closes, a touch on the password field and the prompt in landscape on a phone, the prompts for Wi-Fi and administrator rights, a hardware keyboard.
+**Not tested:** the program in this folder on a phone, the home bar with `glass-theme`, on a phone the cards at the moment the keyboard closes, a touch on the password field and the prompt in landscape on a phone, the prompts for Wi-Fi and administrator rights, a hardware keyboard.
 
 Most tests on the PC used the program of phosh-home-bar-landscape, with the same code. The one in this folder passed the tests of 1.9 in portrait: swipes from three places and the black band.
 

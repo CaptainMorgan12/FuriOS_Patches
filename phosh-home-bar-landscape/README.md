@@ -57,7 +57,7 @@ If the screen stays black, the phone alone has no proven way back. The section "
 
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
-| 1.8 | - | Swipes over the cards, black band above the home bar: see phosh-switcher-cards 1.9 |
+| 1.8 | 2027-01-01: no black band at the start of a swipe, no grey strip below a touched card, more reliable swipes over the cards | Swipes over the cards, black band above the home bar: see phosh-switcher-cards 1.9 |
 | 1.7 | 2026-12-31: bars and app fade together | See phosh-switcher-cards 1.8 |
 | 1.6 | 2026-12-31: cards are filled while the keyboard is open | See phosh-switcher-cards 1.7 |
 | 1.5 | 2026-12-31: password prompt opens the keyboard; app switcher, search, change to an Android app, lock and unlock. Found: empty part of the cards | Password prompt after a typed PIN: the keyboard opens. In landscape, the field is in sight above the split keyboard. More: phosh-switcher-cards 1.6 |
@@ -67,7 +67,7 @@ If the screen stays black, the phone alone has no proven way back. The section "
 | 1.0 | 2026-12-28: holding the home bar in landscape works better | Turn, lock screen and app switcher, with a bar of 42 px |
 | `patch.sh` | `install` | `install`, update, `undo` |
 
-**Not tested:** on a phone, the changes of 1.8, the cards at the moment the keyboard closes, a touch on the password field, the prompt in landscape and the Wi-Fi prompt. Also the higher bar with the glove mode on.
+**Not tested:** on a phone, the cards at the moment the keyboard closes, a touch on the password field, the prompt in landscape and the Wi-Fi prompt. Also the higher bar with the glove mode on.
 
 ## Environment
 
