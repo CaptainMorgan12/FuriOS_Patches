@@ -1,6 +1,6 @@
 # FuriOS_Patches
 
-Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the screen turns without glitches, and the keyboard leaves more room for the text without hiding the cursor. Apps that are taller than the screen in landscape can be pulled into sight. Mobile signal and Wi-Fi work reliably, and Firefox shows more of a website in landscape.
+Fixes for the FuriPhone FLX1s with FuriOS. Android apps turn with the phone, the screen turns without glitches, and the keyboard leaves more room for the text. In most Linux apps, the cursor stays visible. Apps taller than the screen in landscape can be pulled into sight. Mobile signal and Wi-Fi work reliably, and Firefox shows more of a website in landscape.
 
 ![The app switcher while the phone is turned to landscape and back, before and after the patches, 10 times slower](media/rotation.webp)
 
@@ -37,7 +37,7 @@ The numbers are the same as in the menu. A patch with two folders is installed a
 
 | No. | Patch | Without it | With it | Restart |
 |---|---|---|---|---|
-| 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.5) | Parts of the screen are black during a turn. Bars stay over Android apps. The keyboard hides the text cursor. Tall windows are cut off | The last picture stays until all is redrawn. The cursor stays visible above the keyboard. Windows taller than the screen can be pulled into sight | Phone or shell |
+| 1 | **Screen rotation** ([phoc-rotation-fixes](phoc-rotation-fixes/) 1.5) | Parts of the screen are black during a turn. Bars stay over Android apps. The keyboard hides the text cursor. Tall windows are cut off | The last picture stays until all is redrawn. The cursor stays visible in most Linux apps. Tall windows can be pulled into sight | Phone or shell |
 | 2 | **App switcher** ([phosh-switcher-cards](phosh-switcher-cards/) 1.10) | The screen gets stuck in the wrong direction, and the rotation lock is lost. With number 3, cards of Android apps are stretched | Direction and lock are right. Cards are upright and filled | Phone or shell |
 | 3 | **Android rotation** ([android-rotation](android-rotation/) 1.2, [andromeda-composer-watchdog](andromeda-composer-watchdog/) 1.0) | Android apps are cut off after a turn. Android sometimes has no internet, because FuriOS stops its display program (composer) | Android fills the screen in every direction and looks sharp. The composer keeps running | Phone. Android has to be off |
 | 4 | **Android autostart** ([android-autostart-wait-for-keyboard](android-autostart-wait-for-keyboard/) 1.0) | The phone's interface can crash while the password is typed after a restart | Android waits until the typing is finished | None |

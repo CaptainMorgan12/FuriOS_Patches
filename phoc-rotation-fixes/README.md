@@ -1,6 +1,6 @@
 # phoc-rotation-fixes
 
-The text cursor stays visible above the on-screen keyboard, and apps that are taller than the screen can be pulled into sight. The screen turns without black areas, panels no longer sweep over it, and no bars stay over Android apps.
+In most Linux apps, the text cursor stays visible above the on-screen keyboard. Apps that are taller than the screen can be pulled into sight. The screen turns without black areas, panels no longer sweep over it, and no bars stay over Android apps.
 
 **Works on:** FuriPhone FLX1s with FuriOS only. Not tested on other phones with Phosh, such as the Librem 5 or the PinePhone.
 
@@ -52,7 +52,7 @@ In landscape, 313 points of height are free at 200 % scale, and 149 with the spl
 | GTK4: text, text editor, long forms | The cursor is hidden after opening or turning | Visible |
 | GTK4: windows that need more height than is left in landscape, for example the form for a new contact | Hidden, also while typing | Visible |
 | GTK3: long forms | Hidden, also while typing | Visible from the first letter on |
-| A mail app (GTK3, WebKitGTK) in landscape | Hidden. The last line cannot be reached | Visible up to about 25 lines. Pulling reaches the last line |
+| A mail app (GTK3, WebKitGTK) in landscape | Hidden. The last line cannot be reached | Visible while typing, up to about 25 lines. After a turn, it can be hidden until the finger pulls |
 | Firefox, scrolled web pages | Sometimes hidden until a letter is typed | Unchanged |
 | Terminal, Android apps, full-screen windows | - | Unchanged |
 
@@ -110,7 +110,7 @@ If all is well, stop it with `sudo systemctl stop phoc-undo.timer`. Otherwise th
 ## Limits
 
 - While a window is moved up, its title bar is out of sight. It comes back when the keyboard closes or the window is pulled down.
-- Mails with more than about 25 lines report a wrong place of the cursor. Pull the window with the finger then.
+- After a turn, the cursor of a mail app (WebKitGTK) can be out of sight, in portrait too. Scroll or pull with the finger then. Mails with more than about 25 lines also report a wrong place of the cursor while typing.
 - Firefox and scrolled web pages report a wrong place too. Firefox is left out, so its window cannot be pulled either.
 - With the keyboard open, a window can be pulled beyond its text.
 - Pulling over a text can also select a part of it. A tap ends the selection.
@@ -124,6 +124,7 @@ If all is well, stop it with `sudo systemctl stop phoc-undo.timer`. Otherwise th
 | Version | FLX1s | PC (emulated) |
 |---|---|---|
 | 1.5, cursor | 2027-01-01: text in landscape in sight above the keyboard, window pulled to its last line, app switcher, normal use for some hours | Table below |
+| Mail app after a turn | 2027-01-01, with a test build newer than 1.5: the cursor is out of sight in both directions until the finger scrolls | 1.5, mail of 30 lines, landscape: out of sight |
 | 1.5, tall window | Included above | A mail app with a smallest height of 600 points: the last line is reached by pulling with the keyboard closed |
 | 1.5, turn | - | With the build before the final one: no black areas in 36 turns, late Android app 0 of 24, as with 1.4 |
 | 1.4 | 2026-12-30: screen rotation, app switcher and home bar | A chosen Android app with its old picture: 0 of 12 (before: 12 of 12, for about 130 ms) |
