@@ -4,6 +4,8 @@ Changes that concern only texts or pictures are not listed.
 
 | Date | Patch | Version | Change |
 |---|---|---|---|
+| 2027-01-02 | phoc-rotation-fixes | 1.6 | After a turn and when the keyboard opens, most Linux apps scroll to their text cursor by themselves |
+| 2027-01-02 | phoc-rotation-fixes | 1.6 | Fixed: pulling a tall window could select text, and the window was visible below the home bar |
 | 2027-01-01 | phosh-switcher-cards, phosh-home-bar-landscape | 1.10, 1.9 | Fixed: over Android and other fullscreen apps, a black band moved up at the start of a swipe. The home bar is a line there |
 | 2027-01-01 | phoc-rotation-fixes | 1.5 | The text cursor stays visible above the keyboard in most Linux apps. Windows taller than the screen can be pulled up with the finger |
 | 2027-01-01 | phosh-switcher-cards, phosh-home-bar-landscape | 1.9, 1.8 | Fixed: sideways swipes over the cards were often lost or opened the app. They work from everywhere now. Also present in FuriOS |

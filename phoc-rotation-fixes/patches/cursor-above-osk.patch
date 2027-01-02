@@ -1,5 +1,5 @@
 diff --git a/src/cursor.c b/src/cursor.c
-index 080c7bd..4b2f018 100644
+index 080c7bd..bbb9f18 100644
 --- a/src/cursor.c
 +++ b/src/cursor.c
 @@ -29,6 +29,7 @@
@@ -10,22 +10,24 @@ index 080c7bd..4b2f018 100644
  #include "utils.h"
  #include "view.h"
  
-@@ -1289,6 +1290,9 @@ phoc_cursor_press_button (PhocCursor              *self,
+@@ -1289,6 +1290,12 @@ phoc_cursor_press_button (PhocCursor              *self,
    struct wlr_surface *surface;
  
    surface = phoc_desktop_wlr_surface_at (desktop, lx, ly, &sx, &sy, &view);
-+  if (state == WLR_BUTTON_PRESSED && view && surface == view->wlr_surface)
++  if (state == WLR_BUTTON_PRESSED && view && surface == view->wlr_surface) {
 +    phoc_osk_shift_view_tapped (view, sy);
++    if (!is_touch)
++      view->osk_shift.marked = TRUE;
++  }
 +
    if (state == WLR_BUTTON_PRESSED && view && phoc_seat_grab_meta_press (seat)) {
      phoc_seat_set_focus_view (seat, view);
  
-@@ -1565,10 +1569,14 @@ phoc_cursor_handle_touch_down (PhocCursor                  *self,
+@@ -1565,10 +1572,13 @@ phoc_cursor_handle_touch_down (PhocCursor                  *self,
    if (!shell_revealed && surface && phoc_seat_allow_input (seat, surface->resource)) {
      struct wlr_surface *root = wlr_surface_get_root_surface (surface);
  
-+    phoc_osk_shift_touch_down (view && root == view->wlr_surface ? view : NULL, event->touch_id,
-+                               lx, ly);
++    phoc_osk_shift_touch_down (view, surface, event->touch_id, lx, ly);
      send_touch_down (seat, surface, event, sx, sy);
  
      if (view)
@@ -35,16 +37,30 @@ index 080c7bd..4b2f018 100644
  
      struct wlr_layer_surface_v1 *wlr_layer = wlr_layer_surface_v1_try_from_wlr_surface (root);
      if (wlr_layer) {
-@@ -1711,6 +1719,7 @@ phoc_cursor_handle_touch_motion (PhocCursor                    *self,
-     } else {
-       PhocView *view = phoc_view_from_wlr_surface (root);
-       if (view) {
-+        phoc_osk_shift_touch_motion (view, event->touch_id, lx, ly);
-         scale = phoc_view_get_scale (view);
-         sx = lx / scale - view->box.x;
-         sy = ly / scale - view->box.y;
+@@ -1622,6 +1632,7 @@ phoc_cursor_handle_touch_up (PhocCursor                *self,
+   handle_gestures_for_event_at (self, touch_point->lx, touch_point->ly,
+                                 PHOC_EVENT_TOUCH_END, event, sizeof (*event));
+   phoc_cursor_remove_touch_point (self, event->touch_id);
++  phoc_osk_shift_touch_up (event->touch_id);
+ 
+   if (self->seat->touch_id == event->touch_id)
+     self->seat->touch_id = -1;
+@@ -1659,6 +1670,13 @@ phoc_cursor_handle_touch_motion (PhocCursor                    *self,
+   handle_gestures_for_event_at (self, lx, ly, PHOC_EVENT_TOUCH_UPDATE, event, sizeof (*event));
+ 
+   point = wlr_seat_touch_get_point (self->seat->seat, event->touch_id);
++
++  PhocOskShiftTouch shift_touch = phoc_osk_shift_touch_motion (event->touch_id, lx, ly);
++  if (shift_touch == PHOC_OSK_SHIFT_TOUCH_CANCEL && point)
++    send_touch_cancel (self->seat, point->surface);
++  if (shift_touch != PHOC_OSK_SHIFT_TOUCH_PASS)
++    return;
++
+   /* If the gesture got canceled don't notify any clients */
+   if (!point)
+     return;
 diff --git a/src/input-method-relay.c b/src/input-method-relay.c
-index 87d1d2c..130adcf 100644
+index 87d1d2c..9f41cf8 100644
 --- a/src/input-method-relay.c
 +++ b/src/input-method-relay.c
 @@ -5,6 +5,7 @@
@@ -77,14 +93,14 @@ index 87d1d2c..130adcf 100644
 +  const char *text = text_input->input->current.surrounding.text;
 +  guint cursor = text_input->input->current.surrounding.cursor;
 +  guint hash = text ? g_str_hash (text) : 0;
-+  gboolean scrolled;
++  gboolean same_place;
 +
-+  scrolled = !new_field && text && hash == text_input->text_hash && cursor == text_input->text_cursor;
++  same_place = text && hash == text_input->text_hash && cursor == text_input->text_cursor;
 +  text_input->text_hash = hash;
 +  text_input->text_cursor = cursor;
 +
 +  if (view && view->wlr_surface == text_input->input->focused_surface)
-+    phoc_osk_shift_cursor_changed (view, new_field, scrolled);
++    phoc_osk_shift_cursor_changed (view, new_field, same_place);
 +}
 +
 +
@@ -125,10 +141,66 @@ index 87d1d2c..130adcf 100644
  }
  
  /**
-@@ -603,6 +632,32 @@ phoc_input_method_relay_is_enabled (PhocInputMethodRelay *relay, struct wlr_surf
+@@ -603,6 +632,92 @@ phoc_input_method_relay_is_enabled (PhocInputMethodRelay *relay, struct wlr_surf
    return false;
  }
  
++/**
++ * phoc_input_method_relay_reveal_cursor:
++ * @relay: The input method relay
++ * @surface: The surface with the text field
++ *
++ * Make the client scroll to its text cursor. Toolkits do that when the preedit changes but not when
++ * their window gets another size. The text isn't changed.
++ *
++ * Returns: `true` if the client was asked to
++ */
++bool
++phoc_input_method_relay_reveal_cursor (PhocInputMethodRelay *relay, struct wlr_surface *surface)
++{
++  PhocTextInput *text_input = relay_get_focused_text_input (relay);
++  struct wlr_text_input_v3_state *state;
++  const char *preedit;
++
++  if (!surface || !text_input || !relay->input_method ||
++      text_input->input->focused_surface != surface || !text_input->input->current_enabled)
++    return false;
++
++  state = &text_input->input->current;
++  /* A preedit would replace the selected text */
++  if (!state->surrounding.text || state->surrounding.cursor != state->surrounding.anchor)
++    return false;
++
++  switch (state->content_type.purpose) {
++  case ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL:
++  case ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_ALPHA:
++  case ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_URL:
++  case ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_EMAIL:
++  case ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NAME:
++    break;
++  default:
++    return false;
++  }
++
++  preedit = relay->input_method->current.preedit.text;
++  if (preedit && *preedit) {
++    /* Keep the word the input method is about to complete */
++    wlr_text_input_v3_send_preedit_string (text_input->input,
++                                           preedit,
++                                           relay->input_method->current.preedit.cursor_begin,
++                                           relay->input_method->current.preedit.cursor_end);
++  } else {
++    /* A zero width space */
++    wlr_text_input_v3_send_preedit_string (text_input->input, "\xe2\x80\x8b", 0, 0);
++    wlr_text_input_v3_send_done (text_input->input);
++    wlr_text_input_v3_send_preedit_string (text_input->input, NULL, 0, 0);
++  }
++  wlr_text_input_v3_send_done (text_input->input);
++
++  return true;
++}
++
++
 +/**
 + * phoc_input_method_relay_get_cursor:
 + * @relay: The input method relay
@@ -143,15 +215,19 @@ index 87d1d2c..130adcf 100644
 +bool
 +phoc_input_method_relay_get_cursor (PhocInputMethodRelay *relay,
 +                                    struct wlr_surface   *surface,
-+                                    struct wlr_box       *box)
++                                    struct wlr_box       *box,
++                                    bool                 *at_end)
 +{
 +  PhocTextInput *text_input = relay_get_focused_text_input (relay);
++  const char *text;
 +
 +  if (!surface || !text_input || text_input->input->focused_surface != surface ||
 +      !text_input->input->current_enabled)
 +    return false;
 +
 +  *box = text_input->input->current.cursor_rectangle;
++  text = text_input->input->current.surrounding.text;
++  *at_end = text && text_input->input->current.surrounding.cursor == strlen (text);
 +  return true;
 +}
 +
@@ -159,16 +235,19 @@ index 87d1d2c..130adcf 100644
   * phoc_input_method_relay_im_submit:
   * @self: The relay
 diff --git a/src/input-method-relay.h b/src/input-method-relay.h
-index aa41a0a..31e5ae2 100644
+index aa41a0a..5751f8c 100644
 --- a/src/input-method-relay.h
 +++ b/src/input-method-relay.h
-@@ -45,6 +45,9 @@ void phoc_input_method_relay_set_focus (PhocInputMethodRelay *relay,
+@@ -45,6 +45,12 @@ void phoc_input_method_relay_set_focus (PhocInputMethodRelay *relay,
                                          struct wlr_surface   *surface);
  bool phoc_input_method_relay_is_enabled (PhocInputMethodRelay *relay,
                                           struct wlr_surface   *surface);
 +bool phoc_input_method_relay_get_cursor (PhocInputMethodRelay *relay,
 +                                         struct wlr_surface   *surface,
-+                                         struct wlr_box       *box);
++                                         struct wlr_box       *box,
++                                         bool                 *at_end);
++bool phoc_input_method_relay_reveal_cursor (PhocInputMethodRelay *relay,
++                                            struct wlr_surface   *surface);
  void phoc_input_method_relay_im_submit  (PhocInputMethodRelay *self,
                                           struct wlr_surface   *surface);
  
@@ -187,10 +266,10 @@ index af453ad..64ee972 100644
    'phosh-private.c',
 diff --git a/src/osk-shift.c b/src/osk-shift.c
 new file mode 100644
-index 0000000..7eefd2f
+index 0000000..faad80d
 --- /dev/null
 +++ b/src/osk-shift.c
-@@ -0,0 +1,749 @@
+@@ -0,0 +1,1220 @@
 +/*
 + * SPDX-License-Identifier: GPL-3.0-or-later
 + */
@@ -221,13 +300,18 @@ index 0000000..7eefd2f
 + * its full height back and moves up as far as needed. It follows the edge of the keyboard while
 + * that one folds, so there's never a gap between them.
 + *
-+ * If there's no cursor or if it isn't plausible everything stays as it is. Only a view that can't
-+ * get small enough by far is moved nevertheless: the user won't see the cursor otherwise. There the
-+ * place of the text field or of the last tap has to do.
++ * But first the client is made to scroll to its cursor itself as it doesn't do so after its window got
++ * another size. That works for text views and web pages and makes them tell the place again.
 + *
-+ * What doesn't fit can be pulled into view: a finger that scrolls takes the view along until its
-+ * upper or lower edge is visible, the client gets the rest of the movement. That's also possible
-+ * without a keyboard if the view is higher than the screen.
++ * If there's no cursor or if it isn't plausible everything stays as it is. Only a view that can't
++ * get small enough for the screen is moved nevertheless: the user won't see the cursor otherwise.
++ * There the last tap tells how wrong the client is. WebKitGTK scrolls its page so that the cursor
++ * is inside of what it draws again when typing.
++ *
++ * What doesn't fit can be pulled into view: a finger that would scroll takes the view along until
++ * its upper or lower edge is visible. The client doesn't get that, otherwise it would e.g. select
++ * text. After that the finger scrolls the content as usual. That's also possible without a keyboard
++ * if the view is higher than the screen.
 + */
 +
 +/* How long the client may take to scroll on its own */
@@ -240,12 +324,15 @@ index 0000000..7eefd2f
 +/* A cursor that much below the finger that placed it isn't where the client says */
 +#define TAP_TOLERANCE    40
 +#define TAP_VALID_US   (1500 * 1000)
-+#define TAP_PLACE_US   (4000 * 1000)
 +/* Used if the client only told where the text field begins */
 +#define LINE_HEIGHT      24
-+/* The client needs to notice that it's neither a tap nor a long press */
-+#define DRAG_THRESHOLD   16
++/* Neither a tap nor a long press, the same as in GTK */
++#define DRAG_THRESHOLD    8
 +#define DRAG_START_US  (400 * 1000)
++#define DOUBLE_TAP       40
++#define DOUBLE_TAP_US  (600 * 1000)
++/* How long a web page may take to draw for another width */
++#define DRAW_MS          60
 +
 +/* There's one text cursor, so there's one view to take care of */
 +static struct {
@@ -261,6 +348,8 @@ index 0000000..7eefd2f
 +  int             usable;   /* The height without keyboard this is meant for */
 +
 +  guint           check_id;
++  guint           draw_id;  /* The page is still to be drawn after a rotation */
++  int             drawn;    /* How often it was since then */
 +  PhocOutput     *slide_output;
 +  guint           slide_id;
 +  gint64          slide_start;
@@ -274,9 +363,16 @@ index 0000000..7eefd2f
 +  int       id;
 +  gint64    time;
 +  double    x, y;
-+  gboolean  moving;
-+  gboolean  distrust; /* As it was before */
-+  int       error;
++  gboolean  moving; /* It's not a tap */
++  gboolean  taken;  /* It moves the view */
++  /* What it might select text in and where it was lifted the last time */
++  PhocView *touched;
++  gboolean  handle, again;
++  double    last_x, last_y;
++  gint64    last_time;
++  /* As it was before */
++  gboolean  distrust, tapped;
++  double    tap_y;
 +} drag;
 +
 +
@@ -312,19 +408,25 @@ index 0000000..7eefd2f
 +}
 +
 +
++/* The container handles its keyboard and its scrolling on its own */
++static gboolean
++is_android (PhocView *view)
++{
++  const char *app_id = phoc_view_get_app_id (view);
++
++  return app_id && (g_ascii_strncasecmp (app_id, "andromeda", 9) == 0 ||
++                    g_ascii_strncasecmp (app_id, "waydroid", 8) == 0);
++}
++
++
 +static gboolean
 +is_supported (PhocView *view)
 +{
 +  PhocConfig *config = phoc_server_get_config (phoc_server_get_default ());
 +  const char *app_id = phoc_view_get_app_id (view);
 +
-+  if (!config->cursor_above_osk || !phoc_view_is_mapped (view) || !phoc_view_is_maximized (view) ||
++  if (!config->cursor_above_osk || is_android (view) || !phoc_view_is_mapped (view) || !phoc_view_is_maximized (view) ||
 +      phoc_view_is_fullscreen (view) || phoc_view_get_scale (view) != 1.0)
-+    return FALSE;
-+
-+  /* The Android container handles its keyboard and its scrolling on its own */
-+  if (app_id && (g_ascii_strncasecmp (app_id, "andromeda", 9) == 0 ||
-+                 g_ascii_strncasecmp (app_id, "waydroid", 8) == 0))
 +    return FALSE;
 +
 +  for (int i = 0; app_id && config->cursor_above_osk_except[i]; i++) {
@@ -343,11 +445,65 @@ index 0000000..7eefd2f
 +} CursorState;
 +
 +
-+/* Less than half of the view is visible: the client can't scroll its cursor into that */
++/* The client can't make its window small enough for the screen even without a keyboard, so it can't
++ * scroll its cursor into the visible part either */
 +static gboolean
 +is_squeezed (PhocView *view, OskState *state)
 +{
-+  return self.active ? view->osk_shift.squeezed : view->box.height > 2 * state->room;
++  struct wlr_xdg_surface *xdg_surface = wlr_xdg_surface_try_from_wlr_surface (view->wlr_surface);
++
++  return xdg_surface && xdg_surface->role == WLR_XDG_SURFACE_ROLE_TOPLEVEL &&
++    xdg_surface->toplevel->current.min_height > state->usable;
++}
++
++
++/* The part of the view that has the text */
++static void
++get_field (PhocView *view, struct wlr_box *geom, int *top, int *bottom)
++{
++  *top = view->osk_shift.has_field ? view->osk_shift.field_top : 0;
++  *bottom = geom->height - (view->osk_shift.has_field ? view->osk_shift.field_below : 0);
++}
++
++
++/* Clients that are wrong about their cursor: with GTK3 WebKitGTK doesn't account for the place of its
++ * widget, never for scrolling (https://bugs.webkit.org/324091) and it's silent about taps. */
++static CursorState
++guess_cursor (PhocView *view, struct wlr_box *geom, struct wlr_box *cursor, gboolean at_end,
++              int *top, int *bottom)
++{
++  int height = cursor->height ?: LINE_HEIGHT;
++  int reported = cursor->y - geom->y;
++  int tapped = view->osk_shift.tap_y - geom->y - height / 2;
++  gboolean told = cursor->height > 0 || cursor->y > 0;
++  gboolean wrong;
++  int first, last;
++
++  get_field (view, geom, &first, &last);
++  last = MAX (last - height, first);
++  wrong = view->osk_shift.error > 0 || reported > last;
++  if (view->osk_shift.tapped && tapped + height > first && tapped <= last &&
++      (!told || wrong) &&
++      /* Below the text */
++      !(told && at_end && tapped > reported)) {
++    *top = CLAMP (tapped, first, last);
++  } else if (!told) {
++    return CURSOR_UNKNOWN;
++  } else if (!wrong) {
++    *top = reported;
++  } else if (at_end && reported > last) {
++    *top = last;
++  } else if (view->osk_shift.error > 0) {
++    *top = CLAMP (reported - view->osk_shift.error, first, last);
++  } else {
++    return CURSOR_UNKNOWN;
++  }
++
++  *bottom = *top + height;
++  g_debug ("%s: cursor at %d, told %d%s, off by %d, tapped %d%s, text from %d to %d",
++           phoc_view_get_app_id (view), *top, reported, at_end ? " (end)" : "",
++           view->osk_shift.error, tapped, view->osk_shift.tapped ? " (new)" : "", first, last + height);
++  return CURSOR_KNOWN;
 +}
 +
 +
@@ -356,31 +512,60 @@ index 0000000..7eefd2f
 +get_cursor (PhocView *view, OskState *state, int *top, int *bottom)
 +{
 +  PhocSeat *seat = phoc_server_get_last_active_seat (phoc_server_get_default ());
-+  gboolean squeezed = is_squeezed (view, state);
 +  struct wlr_box cursor, geom;
++  bool at_end;
 +
-+  if (!phoc_input_method_relay_get_cursor (&seat->im_relay, view->wlr_surface, &cursor))
++  if (!phoc_input_method_relay_get_cursor (&seat->im_relay, view->wlr_surface, &cursor, &at_end))
 +    return CURSOR_NONE;
 +
 +  phoc_view_get_geometry (view, &geom);
-+  if (cursor.height > 0) {
-+    if (view->osk_shift.distrust && !squeezed)
-+      return CURSOR_UNKNOWN;
-+    *top = cursor.y - geom.y - view->osk_shift.error;
-+    *bottom = *top + cursor.height;
-+  } else if (squeezed && cursor.y > 0) {
-+    /* WebKitGTK, until something is typed */
-+    *top = cursor.y - geom.y;
-+    *bottom = *top + LINE_HEIGHT;
-+  } else if (squeezed && view->osk_shift.tap_y > 0 &&
-+             g_get_monotonic_time () - view->osk_shift.tap_time < TAP_PLACE_US) {
-+    *top = view->osk_shift.tap_y - geom.y - LINE_HEIGHT / 2;
-+    *bottom = *top + LINE_HEIGHT;
-+  } else {
-+    return CURSOR_UNKNOWN;
-+  }
++  if (is_squeezed (view, state))
++    return guess_cursor (view, &geom, &cursor, at_end, top, bottom);
 +
++  if (cursor.height <= 0 || view->osk_shift.distrust)
++    return CURSOR_UNKNOWN;
++
++  *top = cursor.y - geom.y;
++  *bottom = *top + cursor.height;
 +  return CURSOR_KNOWN;
++}
++
++
++/* The client told where the cursor went, see how wrong it is */
++static void
++update_error (PhocView *view, struct wlr_box *cursor)
++{
++  struct wlr_box geom;
++  int reported, first, last;
++
++  if (cursor->height <= 0 ||
++      (cursor->x == view->osk_shift.told_x && cursor->y == view->osk_shift.told_y))
++    return;
++
++  view->osk_shift.told_x = cursor->x;
++  view->osk_shift.told_y = cursor->y;
++
++  phoc_view_get_geometry (view, &geom);
++  reported = cursor->y - geom.y;
++  view->osk_shift.wrong |= reported > geom.height;
++  if (view->osk_shift.tapped) {
++    int error = reported + cursor->height / 2 - (view->osk_shift.tap_y - geom.y);
++
++    /* WebKitGTK tells the place from before the tap until something is typed */
++    if (ABS (error) > TAP_TOLERANCE && !view->osk_shift.asked &&
++        g_get_monotonic_time () - view->osk_shift.tap_time < TAP_VALID_US)
++      return;
++
++    view->osk_shift.error = error > TAP_TOLERANCE ? error : 0;
++    view->osk_shift.wrong |= error > TAP_TOLERANCE;
++    view->osk_shift.tapped = FALSE;
++  } else if (view->osk_shift.error > 0 && view->osk_shift.has_field) {
++    /* It scrolled to keep the cursor visible */
++    get_field (view, &geom, &first, &last);
++    last = MAX (last - cursor->height, first);
++    view->osk_shift.error = CLAMP (view->osk_shift.error, reported - last, reported - first);
++    view->osk_shift.error = MAX (view->osk_shift.error, 1);
++  }
 +}
 +
 +
@@ -418,6 +603,44 @@ index 0000000..7eefd2f
 +  }
 +
 +  return FALSE;
++}
++
++
++/* Once for every size of the view and of the keyboard */
++static gboolean
++reveal_cursor (PhocView *view)
++{
++  PhocSeat *seat = phoc_server_get_last_active_seat (phoc_server_get_default ());
++  PhocConfig *config = phoc_server_get_config (phoc_server_get_default ());
++  PhocOutput *output = phoc_view_get_output (view);
++  OskState state;
++
++  if (!config->cursor_above_osk || !output || is_android (view) ||
++      view->osk_shift.marked || is_touched (view) || view != phoc_seat_get_focus_view (seat))
++    return FALSE;
++
++  get_osk_state (output, &state);
++  if (!state.unfolded) {
++    view->osk_shift.revealed_width = 0;
++    return FALSE;
++  }
++
++  if (view->osk_shift.revealed_width == view->box.width &&
++      view->osk_shift.revealed_height == view->box.height &&
++      view->osk_shift.revealed_room == state.room)
++    return FALSE;
++
++  if (!phoc_input_method_relay_reveal_cursor (&seat->im_relay, view->wlr_surface))
++    return FALSE;
++
++  g_debug ("%s: asked to scroll to the cursor, %dx%d", phoc_view_get_app_id (view),
++           view->box.width, view->box.height);
++  view->osk_shift.asked = TRUE;
++  view->osk_shift.revealed_width = view->box.width;
++  view->osk_shift.revealed_height = view->box.height;
++  view->osk_shift.revealed_room = state.room;
++
++  return TRUE;
 +}
 +
 +
@@ -465,6 +688,15 @@ index 0000000..7eefd2f
 +    return;
 +
 +  margin = MIN (bottom - top, MARGIN);
++  if (view->osk_shift.has_field && is_squeezed (view, state)) {
++    int field_top, field_bottom;
++    struct wlr_box geom;
++
++    phoc_view_get_geometry (view, &geom);
++    get_field (view, &geom, &field_top, &field_bottom);
++    if (field_bottom >= bottom)
++      margin = MIN (margin, field_bottom - bottom);
++  }
 +  if (bottom > state->full) {
 +    /* The client scrolls inside of the view and has the cursor visible there, even if it's wrong
 +     * about where that is */
@@ -503,7 +735,8 @@ index 0000000..7eefd2f
 +  PhocOutput *output = phoc_view_get_output (view);
 +
 +  self.slide_from = from;
-+  if (from == self.shift || !output || !phoc_desktop_get_enable_animations (view->desktop)) {
++  if (from == self.shift || !output || !phoc_desktop_get_enable_animations (view->desktop) ||
++      phoc_output_is_holding (output)) {
 +    stop_slide ();
 +    return;
 +  }
@@ -551,6 +784,11 @@ index 0000000..7eefd2f
 +  if (state.covered && !state.unfolded)
 +    return G_SOURCE_REMOVE;
 +
++  if (reveal_cursor (view)) {
++    self.check_id = g_timeout_add (SETTLE_MS, on_check, NULL);
++    return G_SOURCE_REMOVE;
++  }
++
 +  cursor = state.unfolded && is_supported (view) ? get_cursor (view, &state, &top, &bottom) : CURSOR_NONE;
 +  /* Not knowing is no reason to change anything */
 +  wanted = cursor == CURSOR_KNOWN ? bottom > state.room :
@@ -567,7 +805,6 @@ index 0000000..7eefd2f
 +      update_shift (view, &state);
 +    }
 +  } else if (!self.active && wanted && is_covered (view, &state)) {
-+    view->osk_shift.squeezed = is_squeezed (view, &state);
 +    view->osk_shift.needed = self.active = self.unfolded = TRUE;
 +    self.room = state.room;
 +    self.shift = self.slide_from = view->osk_shift.offset;
@@ -627,20 +864,22 @@ index 0000000..7eefd2f
 +
 +        reset ();
 +        self.panned = panned;
++        view->osk_shift.revealed_width = 0;
 +        self.room = state.room;
 +        /* No need to ask again */
-+        if (view->osk_shift.needed && is_covered (view, &state)) {
-+          self.active = TRUE;
++        if ((view->osk_shift.needed || is_squeezed (view, &state)) && is_covered (view, &state)) {
++                self.active = TRUE;
 +          self.turned = g_get_monotonic_time ();
 +          update_shift (view, &state);
 +        }
 +      }
-+      if (state.unfolded && !self.unfolded && !self.active)
++      if (state.unfolded && ((!self.unfolded && !self.active) || !view->osk_shift.revealed_width))
 +        queue_check ();
 +      self.unfolded = state.unfolded;
 +    } else {
 +      /* Folded. If the view is higher than the output it didn't come back all the way. */
 +      self.unfolded = FALSE;
++      view->osk_shift.revealed_width = 0;
 +      if (self.active && !self.closing && !has_menu (view))
 +        move_back (view);
 +      if (!self.active)
@@ -655,7 +894,9 @@ index 0000000..7eefd2f
 +      offset = self.slide_from + (self.shift - self.slide_from) * self.progress;
 +      offset = MIN (offset, view->box.height - (state.usable - state.covered));
 +      offset = MAX (offset, 0);
-+      box->height = MAX (box->height, state.full);
++      /* There's enough to see of a squeezed view as it is */
++      if (!is_squeezed (view, &state))
++        box->height = MAX (box->height, state.full);
 +      box->y -= offset;
 +    } else if (self.panned) {
 +      offset = MIN (self.panned, view->box.height - (state.usable - state.covered));
@@ -675,6 +916,87 @@ index 0000000..7eefd2f
 +
 +
 +/**
++ * phoc_osk_shift_get_clip:
++ * @view: A view
++ * @output: The output it's drawn on
++ * @clip:(out): The part to draw, empty if that's everything
++ *
++ * The bars don't need to have a background as there's usually nothing below them. So what doesn't
++ * fit between them mustn't be drawn.
++ */
++void
++phoc_osk_shift_get_clip (PhocView *view, PhocOutput *output, struct wlr_box *clip)
++{
++  OskState state;
++  int top;
++
++  *clip = (struct wlr_box){ 0 };
++  if (!phoc_view_is_maximized (view) || phoc_view_is_fullscreen (view) ||
++      phoc_view_get_scale (view) != 1.0 || is_android (view))
++    return;
++
++  get_osk_state (output, &state);
++  top = view->box.y - output->ly;
++  if (top >= output->usable_area.y &&
++      top + view->box.height <= output->usable_area.y + state.usable)
++    return;
++
++  *clip = output->usable_area;
++  clip->height = state.usable;
++}
++
++
++static gboolean
++on_draw_timeout (gpointer unused)
++{
++  PhocOutput *output = self.view ? phoc_view_get_output (self.view) : NULL;
++
++  self.draw_id = 0;
++  if (output) {
++    wlr_output_schedule_frame (output->wlr_output);
++    wl_event_loop_dispatch_idle (wl_display_get_event_loop (output->wlr_output->display));
++  }
++
++  return G_SOURCE_REMOVE;
++}
++
++
++/* WebKitGTK draws its page in another process. The window already has its new size then but the page
++ * is still the one from before the rotation. */
++static void
++wait_for_page (PhocView *view)
++{
++  PhocOutput *output = phoc_view_get_output (view);
++  gboolean turned = view->osk_shift.width && view->osk_shift.width != view->box.width;
++  OskState state;
++
++  view->osk_shift.width = view->box.width;
++  if (!turned || !output || view != self.view || !view->osk_shift.wrong || !is_supported (view))
++    return;
++
++  get_osk_state (output, &state);
++  if (state.unfolded && !self.draw_id) {
++    self.drawn = 0;
++    self.draw_id = g_timeout_add (DRAW_MS, on_draw_timeout, NULL);
++    g_debug ("%s: waits for the page", phoc_view_get_app_id (view));
++  }
++}
++
++
++/**
++ * phoc_osk_shift_is_drawing:
++ * @view: A view
++ *
++ * Returns: Whether the view already has its size but not its content
++ */
++gboolean
++phoc_osk_shift_is_drawing (PhocView *view)
++{
++  return view == self.view && self.draw_id;
++}
++
++
++/**
 + * phoc_osk_shift_view_resized:
 + * @view: A view
 + *
@@ -683,6 +1005,9 @@ index 0000000..7eefd2f
 +void
 +phoc_osk_shift_view_resized (PhocView *view)
 +{
++  reveal_cursor (view);
++  wait_for_page (view);
++
 +  if (view != self.view)
 +    return;
 +
@@ -692,9 +1017,98 @@ index 0000000..7eefd2f
 +  if (!self.active && !self.panned)
 +    return;
 +
++  if (self.active && !self.held && view->osk_shift.has_field) {
++    PhocOutput *output = phoc_view_get_output (view);
++    OskState state;
++
++    /* What's below the text keeps its height */
++    if (output) {
++      get_osk_state (output, &state);
++      update_shift (view, &state);
++    }
++  }
 +  if (self.active && self.progress == 0.0 && !self.slide_id && view->box.height > self.room)
 +    start_slide (view, self.slide_from);
 +  phoc_view_arrange (view, NULL, FALSE);
++}
++
++
++/**
++ * phoc_osk_shift_view_drawn:
++ * @view: A view
++ *
++ * To be called when the client has new content.
++ */
++void
++phoc_osk_shift_view_drawn (PhocView *view)
++{
++  PhocOutput *output = view == self.view ? phoc_view_get_output (view) : NULL;
++  pixman_region32_t damage;
++  const pixman_box32_t *boxes;
++  struct wlr_box geom;
++  OskState state;
++  int n_boxes, field_top, field_bottom, top = 0, bottom = 0;
++
++  if (!output)
++    return;
++
++  get_osk_state (output, &state);
++  if (!self.draw_id &&
++      (!state.unfolded || !is_supported (view) || !is_squeezed (view, &state)))
++    return;
++
++  phoc_view_get_geometry (view, &geom);
++  pixman_region32_init (&damage);
++  wlr_surface_get_effective_damage (view->wlr_surface, &damage);
++  boxes = pixman_region32_rectangles (&damage, &n_boxes);
++  for (int i = 0; i < n_boxes; i++) {
++    int height = boxes[i].y2 - boxes[i].y1;
++
++    /* Neither everything nor just a button or a line */
++    if (boxes[i].x2 - boxes[i].x1 > geom.width / 2 && height > 2 * LINE_HEIGHT &&
++        height < geom.height - LINE_HEIGHT && height > bottom - top) {
++      top = boxes[i].y1 - geom.y;
++      bottom = boxes[i].y2 - geom.y;
++    }
++  }
++  pixman_region32_fini (&damage);
++
++  if (!bottom)
++    return;
++
++  /* GTK draws the old page once more first */
++  if (self.draw_id && ++self.drawn == 2) {
++    g_clear_handle_id (&self.draw_id, g_source_remove);
++    g_debug ("%s: page is drawn", phoc_view_get_app_id (view));
++  }
++  if (!is_squeezed (view, &state))
++    return;
++
++  get_field (view, &geom, &field_top, &field_bottom);
++  if (view->osk_shift.has_field) {
++    if (top == field_top && bottom == field_bottom)
++      return;
++    /* Something else, e.g. a toolbar */
++    if (top >= field_bottom || bottom <= field_top)
++      return;
++  }
++
++  view->osk_shift.has_field = TRUE;
++  view->osk_shift.field_top = top;
++  view->osk_shift.field_below = geom.height - bottom;
++  g_debug ("%s: text from %d to %d", phoc_view_get_app_id (view), top, bottom);
++
++  if (self.held)
++    return;
++
++  if (self.active && !self.closing) {
++    update_shift (view, &state);
++    if (!self.slide_id && self.progress == 1.0)
++      start_slide (view, view->osk_shift.offset);
++    phoc_view_arrange (view, NULL, FALSE);
++  } else if (!self.active) {
++    queue_check ();
++  }
 +}
 +
 +
@@ -709,13 +1123,47 @@ index 0000000..7eefd2f
 +phoc_osk_shift_view_tapped (PhocView *view, double sy)
 +{
 +  view->osk_shift.tap_y = sy;
++  view->osk_shift.tapped = TRUE;
++  view->osk_shift.asked = FALSE;
 +  view->osk_shift.tap_time = g_get_monotonic_time ();
++}
++
++
++/* Whether that's a handle for text selection or something else on top of the view's content */
++static gboolean
++is_handle (PhocView *view, struct wlr_surface *surface, double lx, double ly)
++{
++  struct wlr_xdg_surface *xdg_surface = wlr_xdg_surface_try_from_wlr_surface (view->wlr_surface);
++  struct wlr_xdg_popup *popup;
++
++  /* GTK3 uses subsurfaces */
++  if (!xdg_surface || wlr_surface_get_root_surface (surface) != view->wlr_surface ||
++      surface->current.width < view->box.width / 2)
++    return TRUE;
++
++  /* With GTK4 they're popups without an input region */
++  wl_list_for_each (popup, &xdg_surface->popups, link) {
++    double sx, sy;
++
++    if (!popup->base->surface->mapped)
++      continue;
++
++    wlr_xdg_popup_get_position (popup, &sx, &sy);
++    sx = lx - view->box.x - sx;
++    sy = ly - view->box.y - sy;
++    if (sx >= 0 && sx < popup->base->surface->current.width &&
++        sy >= 0 && sy < popup->base->surface->current.height)
++      return TRUE;
++  }
++
++  return FALSE;
 +}
 +
 +
 +/**
 + * phoc_osk_shift_touch_down:
 + * @view:(nullable): The view that got touched
++ * @surface: The surface that gets the event
 + * @touch_id: The finger
 + * @lx: Where, in layout coordinates
 + * @ly: Where, in layout coordinates
@@ -723,92 +1171,180 @@ index 0000000..7eefd2f
 + * To be called before the client gets the event. Another finger ends what the first one started.
 + */
 +void
-+phoc_osk_shift_touch_down (PhocView *view, int touch_id, double lx, double ly)
++phoc_osk_shift_touch_down (PhocView           *view,
++                           struct wlr_surface *surface,
++                           int                 touch_id,
++                           double              lx,
++                           double              ly)
 +{
 +  PhocSeat *seat = phoc_server_get_last_active_seat (phoc_server_get_default ());
 +
-+  drag.view = wlr_seat_touch_num_points (seat->seat) == 0 ? view : NULL;
++  drag.touched = view;
++  drag.handle = view && is_handle (view, surface, lx, ly);
++  drag.again = fabs (lx - drag.last_x) < DOUBLE_TAP && fabs (ly - drag.last_y) < DOUBLE_TAP &&
++    g_get_monotonic_time () - drag.last_time < DOUBLE_TAP_US;
++  if (view && (drag.handle || drag.again))
++    view->osk_shift.marked = TRUE;
++
++  drag.view = NULL;
++  if (view && wlr_seat_touch_num_points (seat->seat) == 0 && !drag.handle)
++    drag.view = view;
 +  drag.id = touch_id;
 +  drag.time = g_get_monotonic_time ();
 +  drag.x = lx;
 +  drag.y = ly;
-+  drag.moving = FALSE;
++  drag.moving = drag.taken = FALSE;
 +  if (view) {
 +    drag.distrust = view->osk_shift.distrust;
-+    drag.error = view->osk_shift.error;
++    drag.tapped = view->osk_shift.tapped;
++    drag.tap_y = view->osk_shift.tap_y;
 +  }
 +}
 +
 +
++/* The client got a movement and scrolled */
++static void
++content_scrolled (PhocView *view, int delta)
++{
++  view->osk_shift.tap_y -= delta;
++  if (view->osk_shift.error > 0)
++    view->osk_shift.error = MAX (view->osk_shift.error + delta, 1);
++}
++
++
 +/**
-+ * phoc_osk_shift_touch_motion:
-+ * @view: The view that got touched
++ * phoc_osk_shift_touch_up:
 + * @touch_id: The finger
-+ * @lx: Where, in layout coordinates
-+ * @ly: Where, in layout coordinates
 + *
-+ * To be called before the client gets the event. While the view moves along with the finger that
-+ * one stays where it is for the client.
++ * Long presses, double taps, sideways swipes, handles and menus can select text. A tap undoes that.
 + */
 +void
-+phoc_osk_shift_touch_motion (PhocView *view, int touch_id, double lx, double ly)
++phoc_osk_shift_touch_up (int touch_id)
 +{
-+  PhocOutput *output;
++  PhocView *view = drag.touched;
++
++  if (!view || touch_id != drag.id)
++    return;
++
++  if (drag.handle || drag.again || (!drag.moving && !drag.view) ||
++      (!drag.moving && g_get_monotonic_time () - drag.time > DRAG_START_US))
++    view->osk_shift.marked = TRUE;
++  else if (!drag.moving)
++    view->osk_shift.marked = FALSE;
++
++  drag.touched = drag.view = NULL;
++  drag.last_x = drag.x;
++  drag.last_y = drag.y;
++  drag.last_time = g_get_monotonic_time ();
++}
++
++
++/* How far the view can be moved up with the finger */
++static int
++get_range (PhocView *view)
++{
++  PhocOutput *output = phoc_view_get_output (view);
 +  OskState state;
-+  int offset, delta;
 +
-+  if (view != drag.view || touch_id != drag.id)
-+    return;
-+
-+  if (!drag.moving) {
-+    double dx = fabs (lx - drag.x), dy = fabs (ly - drag.y);
-+
-+    if (MAX (dx, dy) < DRAG_THRESHOLD)
-+      return;
-+
-+    /* That's not where the text cursor goes */
-+    view->osk_shift.tap_time = 0;
-+    view->osk_shift.tap_y = 0;
-+    view->osk_shift.distrust = drag.distrust;
-+    view->osk_shift.error = drag.error;
-+    drag.y = ly;
-+    drag.moving = TRUE;
-+    /* Rather selects text or swipes sideways */
-+    if (dx > dy || g_get_monotonic_time () - drag.time > DRAG_START_US)
-+      drag.view = NULL;
-+    return;
-+  }
-+
-+  delta = drag.y - ly;
-+  drag.y -= delta;
-+
-+  output = phoc_view_get_output (view);
 +  if (!output || !is_supported (view) || (view == self.view && self.closing))
-+    return;
++    return 0;
 +
 +  get_osk_state (output, &state);
-+  offset = view->box.height - (state.usable - state.covered);
-+  if (offset <= 0)
-+    return;
++  return MAX (view->box.height - (state.usable - state.covered), 0);
++}
 +
-+  if (view != self.view) {
-+    phoc_osk_shift_focus_changed (view->wlr_surface);
-+    self.view = view;
-+  }
 +
-+  self.held = TRUE;
-+  offset = CLAMP (view->osk_shift.offset + delta, 0, offset);
-+  if (offset == view->osk_shift.offset)
++static void
++pull (PhocView *view, int delta)
++{
++  PhocOutput *output = phoc_view_get_output (view);
++  int offset = CLAMP (view->osk_shift.offset + delta, 0, get_range (view));
++  OskState state;
++
++  if (!output || offset == view->osk_shift.offset)
 +    return;
 +
 +  if (self.active) {
 +    stop_slide ();
 +    self.shift = offset;
 +  } else {
++    get_osk_state (output, &state);
 +    self.panned = offset;
 +    self.usable = state.usable;
 +  }
 +  phoc_view_arrange (view, NULL, FALSE);
++}
++
++
++/**
++ * phoc_osk_shift_touch_motion:
++ * @touch_id: The finger
++ * @lx: Where, in layout coordinates
++ * @ly: Where, in layout coordinates
++ *
++ * To be called before the client gets the event.
++ *
++ * Returns: What to do with the event
++ */
++PhocOskShiftTouch
++phoc_osk_shift_touch_motion (int touch_id, double lx, double ly)
++{
++  PhocView *view = drag.view;
++  double dx = fabs (lx - drag.x), dy = fabs (ly - drag.y);
++  int range, delta = drag.y - ly;
++
++  if (!view || touch_id != drag.id)
++    return PHOC_OSK_SHIFT_TOUCH_PASS;
++
++  if (drag.taken) {
++    drag.y -= delta;
++    pull (view, delta);
++    return PHOC_OSK_SHIFT_TOUCH_IGNORE;
++  }
++
++  if (drag.moving) {
++    drag.y -= delta;
++    content_scrolled (view, delta);
++    return PHOC_OSK_SHIFT_TOUCH_PASS;
++  }
++
++  range = get_range (view);
++  if (g_get_monotonic_time () - drag.time > DRAG_START_US) {
++    /* Rather selects text */
++    drag.view = NULL;
++    return PHOC_OSK_SHIFT_TOUCH_PASS;
++  }
++
++  if (MAX (dx, dy) < DRAG_THRESHOLD)
++    return range ? PHOC_OSK_SHIFT_TOUCH_IGNORE : PHOC_OSK_SHIFT_TOUCH_PASS;
++
++  /* That's not where the text cursor goes */
++  view->osk_shift.tap_time = 0;
++  view->osk_shift.distrust = drag.distrust;
++  view->osk_shift.tapped = drag.tapped;
++  view->osk_shift.tap_y = drag.tap_y;
++  if (dx > dy) {
++    drag.view = NULL;
++    return PHOC_OSK_SHIFT_TOUCH_PASS;
++  }
++
++  drag.moving = TRUE;
++  drag.y = ly;
++  if (range) {
++    if (view != self.view) {
++      phoc_osk_shift_focus_changed (view->wlr_surface);
++      self.view = view;
++    }
++    self.held = TRUE;
++  }
++
++  if (delta > 0 ? view->osk_shift.offset >= range : view->osk_shift.offset <= 0) {
++    content_scrolled (view, delta);
++    return PHOC_OSK_SHIFT_TOUCH_PASS;
++  }
++
++  drag.taken = TRUE;
++  return PHOC_OSK_SHIFT_TOUCH_CANCEL;
 +}
 +
 +
@@ -821,10 +1357,13 @@ index 0000000..7eefd2f
 +{
 +  if (view == self.view) {
 +    reset ();
++    g_clear_handle_id (&self.draw_id, g_source_remove);
 +    self.view = NULL;
 +  }
 +  if (view == drag.view)
 +    drag.view = NULL;
++  if (view == drag.touched)
++    drag.touched = NULL;
 +  memset (&view->osk_shift, 0, sizeof (view->osk_shift));
 +}
 +
@@ -858,6 +1397,7 @@ index 0000000..7eefd2f
 +    return;
 +
 +  reset ();
++  g_clear_handle_id (&self.draw_id, g_source_remove);
 +  self.view = NULL;
 +  phoc_view_arrange (view, NULL, FALSE);
 +}
@@ -867,18 +1407,19 @@ index 0000000..7eefd2f
 + * phoc_osk_shift_cursor_changed:
 + * @view: The focused view
 + * @new_field: Whether this can be another text field, or none
-+ * @scrolled: Whether the cursor is still at the same place of the text
++ * @same_place: Whether the cursor is still at the same place of the text
 + *
 + * To be called whenever the client told about its text cursor.
 + */
 +void
-+phoc_osk_shift_cursor_changed (PhocView *view, gboolean new_field, gboolean scrolled)
++phoc_osk_shift_cursor_changed (PhocView *view, gboolean new_field, gboolean same_place)
 +{
 +  PhocSeat *seat = phoc_server_get_last_active_seat (phoc_server_get_default ());
 +  PhocOutput *output;
 +  OskState state;
 +  struct wlr_box cursor;
 +  int top, bottom;
++  bool at_end;
 +
 +  if (!is_supported (view))
 +    return;
@@ -888,15 +1429,23 @@ index 0000000..7eefd2f
 +    self.view = view;
 +  }
 +
-+  /* WebKitGTK doesn't account for scrolling (https://bugs.webkit.org/324091) and with GTK3 not for
-+   * the place of its widget. Can be told more than once after a tap, the last one counts. */
-+  if (g_get_monotonic_time () - view->osk_shift.tap_time < TAP_VALID_US &&
-+      phoc_input_method_relay_get_cursor (&seat->im_relay, view->wlr_surface, &cursor) &&
-+      cursor.height > 0) {
-+    int error = cursor.y - view->osk_shift.tap_y;
++  if (phoc_input_method_relay_get_cursor (&seat->im_relay, view->wlr_surface, &cursor, &at_end)) {
++    /* Can be told more than once after a tap, the last one counts */
++    if (cursor.height > 0 && g_get_monotonic_time () - view->osk_shift.tap_time < TAP_VALID_US)
++      view->osk_shift.distrust = cursor.y - view->osk_shift.tap_y > TAP_TOLERANCE;
 +
-+    view->osk_shift.distrust = error > TAP_TOLERANCE;
-+    view->osk_shift.error = view->osk_shift.distrust ? error + cursor.height / 2 : 0;
++    if (new_field && !same_place)
++      view->osk_shift.error = view->osk_shift.has_field = 0;
++
++    if (cursor.height > 0) {
++      /* It's elsewhere but not in the text: the other end of a selection */
++      if (same_place && !new_field && cursor.x != view->osk_shift.cursor_x && is_touched (view))
++        view->osk_shift.marked = TRUE;
++      else if (!same_place && !new_field && !is_touched (view) && !view->osk_shift.tapped)
++        view->osk_shift.marked = FALSE;
++      view->osk_shift.cursor_x = cursor.x;
++    }
++    update_error (view, &cursor);
 +  }
 +
 +  output = phoc_view_get_output (view);
@@ -905,7 +1454,7 @@ index 0000000..7eefd2f
 +
 +  get_osk_state (output, &state);
 +  /* If the client is wrong about its cursor then the user knows better */
-+  if (new_field || (!scrolled && get_cursor (view, &state, &top, &bottom) == CURSOR_KNOWN &&
++  if (new_field || (!same_place && get_cursor (view, &state, &top, &bottom) == CURSOR_KNOWN &&
 +                    top >= 0 && top < state.full))
 +    self.held = FALSE;
 +  if (self.held)
@@ -935,17 +1484,18 @@ index 0000000..7eefd2f
 +    if (shift == self.shift)
 +      return;
 +
-+    if (turned)
++    /* More than a line, e.g. after the user scrolled */
++    if (turned || ABS (self.shift - view->osk_shift.offset) > 2 * MARGIN)
 +      start_slide (view, view->osk_shift.offset);
 +    phoc_view_arrange (view, NULL, FALSE);
 +  }
 +}
 diff --git a/src/osk-shift.h b/src/osk-shift.h
 new file mode 100644
-index 0000000..b565bc9
+index 0000000..c9c24e0
 --- /dev/null
 +++ b/src/osk-shift.h
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,37 @@
 +/*
 + * SPDX-License-Identifier: GPL-3.0-or-later
 + */
@@ -955,17 +1505,90 @@ index 0000000..b565bc9
 +
 +G_BEGIN_DECLS
 +
++/**
++ * PhocOskShiftTouch:
++ * @PHOC_OSK_SHIFT_TOUCH_PASS: The event is for the client
++ * @PHOC_OSK_SHIFT_TOUCH_IGNORE: The client shouldn't get it
++ * @PHOC_OSK_SHIFT_TOUCH_CANCEL: The client shouldn't get it and has to forget about the finger
++ */
++typedef enum {
++  PHOC_OSK_SHIFT_TOUCH_PASS,
++  PHOC_OSK_SHIFT_TOUCH_IGNORE,
++  PHOC_OSK_SHIFT_TOUCH_CANCEL,
++} PhocOskShiftTouch;
++
 +gboolean phoc_osk_shift_adjust_box     (PhocView *view, PhocOutput *output, struct wlr_box *box);
++void     phoc_osk_shift_get_clip       (PhocView *view, PhocOutput *output, struct wlr_box *clip);
 +void     phoc_osk_shift_view_resized   (PhocView *view);
++gboolean phoc_osk_shift_is_drawing     (PhocView *view);
++void     phoc_osk_shift_view_drawn     (PhocView *view);
 +void     phoc_osk_shift_view_tapped    (PhocView *view, double sy);
-+void     phoc_osk_shift_touch_down     (PhocView *view, int touch_id, double lx, double ly);
-+void     phoc_osk_shift_touch_motion   (PhocView *view, int touch_id, double lx, double ly);
++void     phoc_osk_shift_touch_down     (PhocView *view, struct wlr_surface *surface, int touch_id,
++                                        double lx, double ly);
++void     phoc_osk_shift_touch_up       (int touch_id);
++PhocOskShiftTouch phoc_osk_shift_touch_motion (int touch_id, double lx, double ly);
 +void     phoc_osk_shift_forget_view    (PhocView *view);
 +void     phoc_osk_shift_popup_closed   (PhocView *view);
 +void     phoc_osk_shift_focus_changed  (struct wlr_surface *surface);
-+void     phoc_osk_shift_cursor_changed (PhocView *view, gboolean new_field, gboolean scrolled);
++void     phoc_osk_shift_cursor_changed (PhocView *view, gboolean new_field, gboolean same_place);
 +
 +G_END_DECLS
+diff --git a/src/output.c b/src/output.c
+index a5c7c4c..f80e361 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -26,6 +26,7 @@
+ #include "settings.h"
+ #include "layer-shell.h"
+ #include "layer-shell-effects.h"
++#include "osk-shift.h"
+ #include "output.h"
+ #include "output-shield.h"
+ #include "render.h"
+@@ -596,7 +597,7 @@ view_is_awaited (PhocOutput *self, PhocView *view)
+   if (view == self->fullscreen_view)
+     return !view_is_turned (self, view);
+ 
+-  return !view_is_resized (view) || !view_is_turned (self, view);
++  return !view_is_resized (view) || !view_is_turned (self, view) || phoc_osk_shift_is_drawing (view);
+ }
+ 
+ 
+@@ -913,6 +914,22 @@ phoc_output_send_held_frame_done (PhocOutput *self, struct timespec *now)
+ }
+ 
+ 
++/**
++ * phoc_output_is_holding:
++ * @self: The output
++ *
++ * Returns: Whether the output still shows its last frame as not everything is drawn for the new
++ *   rotation. An animation would end that.
++ */
++gboolean
++phoc_output_is_holding (PhocOutput *self)
++{
++  PhocOutputPrivate *priv = phoc_output_get_instance_private (self);
++
++  return !!priv->hold_id;
++}
++
++
+ PHOC_TRACE_NO_INLINE static void
+ phoc_output_draw (PhocOutput *self)
+ {
+diff --git a/src/output.h b/src/output.h
+index eb30084..e19599d 100644
+--- a/src/output.h
++++ b/src/output.h
+@@ -155,6 +155,7 @@ gboolean    phoc_output_has_fullscreen_view (PhocOutput *self);
+ gboolean    phoc_output_has_layer (PhocOutput *self, enum zwlr_layer_shell_v1_layer layer);
+ gboolean    phoc_output_has_shell_revealed (PhocOutput *self);
+ void        phoc_output_view_drawn (PhocOutput *self, PhocView *view);
++gboolean    phoc_output_is_holding        (PhocOutput *self);
+ void        phoc_output_veil_view (PhocOutput *self, PhocView *view);
+ 
+ guint       phoc_output_add_frame_callback   (PhocOutput        *self,
 diff --git a/src/phoc.ini.example b/src/phoc.ini.example
 index 0068403..aa4e94f 100644
 --- a/src/phoc.ini.example
@@ -985,6 +1608,55 @@ index 0068403..aa4e94f 100644
  # Single output configuration. String after colon must match output's name.
  [output:VGA-1]
  # Set logical (layout) coordinates for this screen
+diff --git a/src/render.c b/src/render.c
+index 08bd6a5..7ab003d 100644
+--- a/src/render.c
++++ b/src/render.c
+@@ -14,6 +14,7 @@
+ #include "phoc-config.h"
+ #include "bling.h"
+ #include "layer-shell.h"
++#include "osk-shift.h"
+ #include "seat.h"
+ #include "server.h"
+ #include "render.h"
+@@ -320,6 +321,13 @@ render_surface_iterator (PhocOutput         *output,
+   phoc_utils_scale_box (&dst_box, wlr_output->scale);
+   phoc_utils_scale_box (&clip_box, scale);
+   phoc_utils_scale_box (&clip_box, wlr_output->scale);
++  if (!wlr_box_empty (&ctx->view_clip)) {
++    struct wlr_box view_clip = ctx->view_clip;
++
++    phoc_utils_scale_box (&view_clip, wlr_output->scale);
++    if (!wlr_box_intersection (&clip_box, &clip_box, &view_clip))
++      return;
++  }
+ 
+   render_texture (output, texture, &src_box, &dst_box, &clip_box, surface->current.transform, alpha, ctx);
+ 
+@@ -389,7 +397,9 @@ render_view (PhocOutput *output, PhocView *view, PhocRenderContext *ctx)
+     render_blur_backdrop_box (geo, blur_backdrop_get (ctx, PHOC_BLUR_SOURCE_WALLPAPER), ctx);
+   }
+ 
++  phoc_osk_shift_get_clip (view, output, &ctx->view_clip);
+   phoc_output_view_for_each_surface (output, view, render_surface_iterator, ctx);
++  ctx->view_clip = (struct wlr_box){ 0 };
+ }
+ 
+ 
+diff --git a/src/render.h b/src/render.h
+index 5da311c..cd2d619 100644
+--- a/src/render.h
++++ b/src/render.h
+@@ -24,6 +24,8 @@ typedef struct _PhocRenderContext {
+   PhocOutput                 *output;
+   pixman_region32_t          *damage;
+   float                       alpha;
++  /* What may be drawn of the current view, in logical pixels. Empty if that's everything */
++  struct wlr_box              view_clip;
+   struct wlr_render_pass     *render_pass;
+   enum wlr_scale_filter_mode  tex_filter;
+   /* The renderer driving this frame, set by phoc_renderer_render_output() */
 diff --git a/src/settings.c b/src/settings.c
 index 80faded..d9ce525 100644
 --- a/src/settings.c
@@ -1063,10 +1735,10 @@ index 5901020..3fade2c 100644
  
    wl_list_remove (&priv->surface_new_subsurface.link);
 diff --git a/src/view.h b/src/view.h
-index 4db7569..13992c7 100644
+index 4db7569..c60999b 100644
 --- a/src/view.h
 +++ b/src/view.h
-@@ -79,6 +79,17 @@ struct _PhocView {
+@@ -79,6 +79,27 @@ struct _PhocView {
      int      drawn;   // The rotation the client last drew for, -1 if unknown
    } hold;
  
@@ -1074,9 +1746,19 @@ index 4db7569..13992c7 100644
 +  struct {
 +    int      offset;    // How far it's moved up at the moment
 +    gboolean needed;    // The client doesn't scroll to its cursor
-+    gboolean squeezed;  // The window can't get small enough for that
 +    gboolean distrust;  // The client's cursor isn't where the user tapped
-+    int      error;     // How far it's below that
++    int      error;     // How far the client is off if the view is squeezed, measured at the last tap
++    gboolean tapped;    // The client didn't tell where the cursor is since then
++    int      told_x, told_y;
++    int      cursor_x;
++    gboolean asked;     // Since then we made it do so
++    int      revealed_width, revealed_height, revealed_room; // When we made it scroll to its cursor
++    gboolean marked;    // There might be selected text, clients don't always tell
++    gboolean wrong;     // Its cursor was outside of its window or not where the user tapped
++    int      width;
++    gboolean has_field; // What the client draws again when typing, if that's not everything
++    int      field_top;
++    int      field_below; // The part of the view below it
 +    double   tap_y;
 +    gint64   tap_time;
 +  } osk_shift;
@@ -1118,7 +1800,7 @@ index 30246ba..3faae1d 100644
  
  
 diff --git a/src/xdg-surface.c b/src/xdg-surface.c
-index ed991a1..29ced9f 100644
+index ed991a1..f070ce4 100644
 --- a/src/xdg-surface.c
 +++ b/src/xdg-surface.c
 @@ -11,6 +11,7 @@
@@ -1133,16 +1815,17 @@ index ed991a1..29ced9f 100644
  
    struct wlr_box size;
    get_size (view, &size);
-+  gboolean resized = size.height != view->box.height;
++  gboolean resized = size.width != view->box.width || size.height != view->box.height;
    view_update_size (view, size.width, size.height);
  
    uint32_t pending_serial = self->pending_move_resize_configure_serial;
-@@ -374,6 +376,9 @@ handle_surface_commit (struct wl_listener *listener, void *data)
+@@ -374,6 +376,10 @@ handle_surface_commit (struct wl_listener *listener, void *data)
    }
    self->saved_geometry = geometry;
  
 +  if (resized)
 +    phoc_osk_shift_view_resized (view);
++  phoc_osk_shift_view_drawn (view);
 +
    PhocOutput *output = phoc_view_get_output (view);
    if (output) {

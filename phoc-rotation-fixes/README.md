@@ -42,7 +42,7 @@ In landscape, 313 points of height are free at 200 % scale, and 149 with the spl
 
 *At real speed. Top: FuriOS. Bottom: with this patch. Both with keyboard-lower-split. The circle marks the finger. Recorded on a PC that emulates the phone, with a mail form drawn for this project.*
 
-- A finger that moves up or down takes the window along until its edge is in sight. Then the content of the app scrolls. The app needs no change.
+- A finger that moves up or down takes the window along until its edge is in sight. The next movement scrolls the content of the app. The app needs no change.
 - A pulled window stays in place until the cursor moves or the finger pulls it back.
 
 ## Text cursor and keyboard
@@ -51,16 +51,17 @@ In landscape, 313 points of height are free at 200 % scale, and 149 with the spl
 |---|---|---|
 | GTK4: text, text editor, long forms | The cursor is hidden after opening or turning | Visible |
 | GTK4: windows that need more height than is left in landscape, for example the form for a new contact | Hidden, also while typing | Visible |
-| GTK3: long forms | Hidden, also while typing | Visible from the first letter on |
-| A mail app (GTK3, WebKitGTK) in landscape | Hidden. The last line cannot be reached | Visible while typing, up to about 25 lines. After a turn, it can be hidden until the finger pulls |
-| Firefox, scrolled web pages | Sometimes hidden until a letter is typed | Unchanged |
-| Terminal, Android apps, full-screen windows | - | Unchanged |
+| GTK3: long forms | Hidden, also while typing | Visible |
+| A mail app (GTK3, WebKitGTK) in landscape | Hidden. The last line cannot be reached | Visible, also after a turn |
+| Scrolled web pages (WebKitGTK) | Sometimes hidden until a letter is typed | Visible |
+| Firefox | Sometimes hidden until a letter is typed | Can still be hidden |
+| Terminal, Android apps | - | Unchanged |
 
 ![A text in landscape and a form in portrait with the keyboard open. Left: the cursor is hidden behind the keyboard. Right: it is visible above the keyboard](../media/cursor-above-keyboard.png)
 
 *Drawn on a PC that emulates the phone, with test apps.*
 
-If the keyboard still hides the cursor after 0.1 seconds, the window moves up as far as needed. It moves back when the keyboard closes.
+When the keyboard opens and after a turn, the app scrolls to its cursor. If the keyboard still hides it after 0.1 seconds, the window moves up as far as needed. It moves back when the keyboard closes.
 
 **Switching it off:** add these lines to `/etc/phosh/phoc.ini` and restart the phone.
 
@@ -69,7 +70,7 @@ If the keyboard still hides the cursor after 0.1 seconds, the window moves up as
 cursor-above-osk=false
 ```
 
-To leave out single apps, use this line instead. The two entries for Firefox are the preset:
+To keep the windows of single apps in place, use this line instead. The apps still scroll. The two entries for Firefox are the preset:
 
 ```ini
 cursor-above-osk-except=firefox*, org.mozilla.firefox*, <app id>
@@ -109,11 +110,10 @@ If all is well, stop it with `sudo systemctl stop phoc-undo.timer`. Otherwise th
 
 ## Limits
 
-- After a turn, the cursor of a mail app (WebKitGTK) can be out of sight, in portrait too, until the finger scrolls or pulls.
-- In mails with more than about 25 lines, the cursor can be hidden while typing too.
-- In Firefox and in scrolled web pages, the cursor can be hidden as before. The window of Firefox cannot be pulled.
+- When the keyboard opens and after a turn, the app gets a short empty input. Web pages and apps can notice it.
+- After selecting text, a turn can hide the cursor until something is typed or tapped.
+- In Firefox, the cursor can still be hidden, and the window cannot be pulled.
 - While a window is moved up, its title bar is out of sight until the keyboard closes or the window is pulled down.
-- Pulling over a text can also select a part of it. A tap ends the selection.
 - With the keyboard open, a window can be pulled beyond its text.
 - Linux apps in full-screen mode can still show black areas.
 - If a finger rests on the home bar during a turn, the panel still slides once.
@@ -125,27 +125,25 @@ The number in brackets is the version that was tested.
 
 | Test | FLX1s | PC (emulated) |
 |---|---|---|
-| Text cursor (1.5) | 2027-01-01: text in landscape in sight above the keyboard, app switcher, normal use for some hours | Table below |
-| Mail app after a turn | 2027-01-01, with a test build newer than 1.5: the cursor is out of sight in both directions until the finger scrolls | Mail of 30 lines, landscape: out of sight (1.5) |
-| Window taller than the screen (1.5) | 2027-01-01: pulled to its last line | A mail app that needs 600 points: the last line is reached with the keyboard closed |
-| Turn | 2026-12-30: screen rotation, app switcher, home bar (1.4). 2026-12-24 to 29: quick settings, lock screen, keyboard open (1.0 to 1.3) | No black areas in 36 turns, late Android app 0 of 24 (build before the final 1.5) |
+| Text cursor (1.6) | 2027-01-01: after a turn, undo removes only the last word, a selected word stays selected. App switcher, normal use (1.5) | Table below |
+| Mail app after a turn (1.6) | 2027-01-01: the cursor is in sight without the finger | Two builds, 15 to 60 lines: in sight in 106 of 106 turns |
+| Window taller than the screen (1.5) | 2027-01-01: pulled to its last line | A mail app that needs 600 points: the last line is reached with the keyboard closed. Pulling selects no text (1.6) |
+| Turn | 2026-12-30: screen rotation, app switcher, home bar (1.4). 2026-12-24 to 29: quick settings, lock screen, keyboard open (1.0 to 1.3) | No black areas in 36 turns (1.6), late Android app 0 of 24 (build before the final 1.5) |
 | Android app chosen after a turn (1.4) | - | Old picture in sight: 0 of 12 (before: 12 of 12, for about 130 ms) |
 | `patch.sh` | `install` | `install`, update, `undo` |
 
-| Cursor visible; five states for each app, such as keyboard open, turned, letter typed | Without this change (1.4) | With it (1.5) |
+| Cursor visible; five states for each app, such as keyboard open, turned, letter typed | Without this change (1.4) | With it (1.6) |
 |---|---|---|
 | GTK4, six apps | 15 of 30 | 30 of 30 |
-| GTK3, form and mail form | 4 of 10 | 8 of 10 |
-| Mail form with WebKitGTK, two lengths | 4 of 10 | 10 of 10 |
-| Web pages with WebKitGTK, two | 8 of 10 | 8 of 10 |
-| Firefox | 2 of 5 | 2 of 5 |
+| GTK3, form and mail form | 4 of 10 | 10 of 10 |
+| Mail form with WebKitGTK (test app), two lengths | 4 of 10 | 10 of 10 |
+| Web pages with WebKitGTK, two | 8 of 10 | 10 of 10 |
+| Firefox, one text field | 2 of 5 | 5 of 5 |
 
 - The cursor and the animation were recorded with builds of the same source for the PC. The program in this folder started there, moved a window, turned and closed the keyboard.
-- The mail form is a test app. The cursor of a real mail app can still be hidden after a turn, see [Limits](#limits).
-- The mail app was tested with up to 24 lines, written one by one in landscape.
 - The 99 % of the home screen in the first table was measured with a build for the PC and phosh 0.59.
 
-**Not tested:** two displays, scales other than 200 %, the lock screen with a moved window, marking text in a pulled window, a turn with a pulled window, reading long mails. Usage and Software were only measured, not pulled. On the phone, the moment in which an Android app comes to the front was not looked at on its own.
+**Not tested:** two displays, scales other than 200 %, the lock screen with a moved window, reading long mails, Asian and right-to-left input. Usage and Software were only measured, not pulled. On the phone, the moment in which an Android app comes to the front was not looked at on its own.
 
 ## Environment
 
@@ -167,14 +165,16 @@ The number in brackets is the version that was tested.
 4. [`fullscreen-bars.patch`](patches/fullscreen-bars.patch) (1.3): the first swipe drags the home bar over full-screen apps too, and the bar is hidden when it is folded again.
 5. [`android-turn.patch`](patches/android-turn.patch) (1.3): an Android app can draw one more frame for the old direction. The last frame stays until the buffer transform fits, for 250 ms at most.
 6. [`android-front.patch`](patches/android-front.patch) (1.4): the buffer transform of an Android window follows every turn, so it does not show whether the content is old. `src/output.c`, `src/render.c` and `src/xdg-surface.c` leave the window out until it has drawn for the new rotation, for 1000 ms at most.
-7. [`cursor-above-osk.patch`](patches/cursor-above-osk.patch) (1.5): phoc ignored the place of the cursor that apps report with `set_cursor_rectangle` (text-input). The new file `src/osk-shift.c` uses it; 11 other files change.
+7. [`cursor-above-osk.patch`](patches/cursor-above-osk.patch) (1.5, 1.6): phoc ignored the place of the cursor that apps report with `set_cursor_rectangle` (text-input). The new file `src/osk-shift.c` uses it; 15 other files change. A workaround: the toolkits scroll to the cursor while typing, not at a change of size.
 
 Rules in `src/osk-shift.c`:
 
-- The check waits 100 ms after the keyboard opens or the phone turns, once. If the reported cursor is covered, the window gets its full height back and slides up in 150 ms.
-- A report that cannot be right is ignored, for example more than 40 points below the last tap. If less than half of the window is in sight, the place of the text field or of the tap is used instead.
-- A finger that scrolls moves the window first, until its edge is in sight. A long press or a sideways movement does not count.
-- Left out are full-screen windows, windows that are not maximized, windows with scale-to-fit, and the app ids `andromeda*`, `waydroid*` and those in `phoc.ini`.
+- When the keyboard opens and after a turn, `phoc_input_method_relay_reveal_cursor()` sends a zero-width space as preedit and withdraws it at once. Text views and web pages then scroll. An unfinished word is sent again instead.
+- Password, number and terminal fields do not get it, nor selected text, which it could replace. GTK3 and WebKitGTK do not report a selection, so a long press counts as one.
+- The check waits 100 ms, once. If the reported cursor is covered, the window gets its full height back and slides up in 150 ms.
+- A report that cannot be right is ignored, for example more than 40 points below the last tap. For windows taller than the screen, the last tap and the area redrawn by the app give the place.
+- A finger that scrolls moves the window first; the app gets a cancel. A long press or a sideways movement does not count.
+- Not moved are full-screen windows, windows that are not maximized, windows with scale-to-fit, and the app ids `andromeda*`, `waydroid*` and those in `phoc.ini`.
 
 Related: phoc issue [94](https://gitlab.gnome.org/World/Phosh/phoc/-/issues/94) (keyboard without resizing, open since 2019), and WebKit bug [324091](https://bugs.webkit.org/show_bug.cgi?id=324091) (wrong place of the cursor in scrolled pages). Not offered to phoc yet.
 

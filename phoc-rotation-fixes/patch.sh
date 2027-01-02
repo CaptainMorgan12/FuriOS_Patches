@@ -8,17 +8,17 @@
 # ROOT=<folder> works on a mounted FuriOS file system instead of the running one.
 
 NAME=phoc-rotation-fixes
-REVISION=1.5
+REVISION=1.6
 PACKAGE=phoc
 VERSION=0.58.0-1+furios1+git20261008230537.998aaee.forky.production
 PATCHES=''
 # kind, packaged file, file, mode, sha256 of the original, sha256 when patched
 ITEMS='
-file prebuilt/phoc /usr/bin/phoc 755 c54ad4c8ec62549fa35281730042fe43a4a8c1678a2b9f3baec15a5770716bc1 ff6fc969b73f4a2b3a1d12e44d866e01109413edfc4d45444a6060df3600b2ce
+file prebuilt/phoc /usr/bin/phoc 755 c54ad4c8ec62549fa35281730042fe43a4a8c1678a2b9f3baec15a5770716bc1 4f9ad6bb755dadc32ebe5eae88917f2373d30088e44a8fce04c1d644449b74e8
 '
 NEEDS='' FOLDERS='' OLD_NAMES=''
-# Packaged programs of 1.0 to 1.4, and a test version of 1.5
-OLDER='ffef983b3f17df16b924fadf208ce88a49d45093517e794491293413764d3009 7b2280fe2677b4eab30d97087d62682c33b5e079f6e950865140912325ea44d5 e417822466238f06b7baa1af3ab4d8b21054e835de1e362db8af20f6c38816aa d359dd19c204da590666c38ce682d1fd47556409ef20fdea8e1d3063bd18af16 6f73478c2c15b1c31f2eee7086569fb3c509220766f3208a334a32270caf0f61 f191aabcbdcc6d6578fe4b329841ce6ce4619ad4664714d7d0fb386742ce25a8'
+# Packaged programs of 1.0 to 1.5, and a test version of 1.5
+OLDER='ff6fc969b73f4a2b3a1d12e44d866e01109413edfc4d45444a6060df3600b2ce ffef983b3f17df16b924fadf208ce88a49d45093517e794491293413764d3009 7b2280fe2677b4eab30d97087d62682c33b5e079f6e950865140912325ea44d5 e417822466238f06b7baa1af3ab4d8b21054e835de1e362db8af20f6c38816aa d359dd19c204da590666c38ce682d1fd47556409ef20fdea8e1d3063bd18af16 6f73478c2c15b1c31f2eee7086569fb3c509220766f3208a334a32270caf0f61 f191aabcbdcc6d6578fe4b329841ce6ce4619ad4664714d7d0fb386742ce25a8'
 FORCE_WHY='The packaged phoc was built from another version than yours and may not start or lack newer fixes.'
 SERVICE=''
 
