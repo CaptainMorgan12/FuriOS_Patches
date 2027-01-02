@@ -1,0 +1,337 @@
+home: Keep the bar below the on-screen keyboard at a system prompt
+
+The compositor raises the keyboard above a prompt that wants input and arranges that layer first. The
+home bar stayed in the layer below, so it was pushed on top of the keyboard, without the color of the bars
+behind it, and couldn't be reached. When the keyboard was gone there was no way to get it back.
+
+Raise the folded bar too while such a prompt is there. Holding it toggles the keyboard like in any other
+window, and gives the focus back to the prompt's entry, otherwise the keyboard would be below the prompt.
+The overview can't be dragged meanwhile. Not for the volume display, that isn't a prompt, and not on the
+lock screen. In landscape the keyboard covers more than half of the screen: move the prompt to the top
+while it's open.
+
+Tapping a button or the check box took the focus from the entry. That folded the keyboard, in landscape the
+prompt moved back to the center, and the tap was lost. Let the entry keep the focus, tabbing to the buttons
+works as before. Applies after fullscreen-bar.patch.
+
+diff --git a/src/home.c b/src/home.c
+--- a/src/home.c
++++ b/src/home.c
+@@ -20,6 +20,7 @@
+ #include "phosh-enums.h"
+ #include "osk-manager.h"
+ #include "style-manager.h"
++#include "system-modal.h"
+ #include "toplevel-manager.h"
+ #include "toplevel-thumbnail.h"
+ #include "toplevel.h"
+@@ -92,6 +93,7 @@
+   PhoshThumbnailOverlay *thumbnail_overlay;
+ 
+   gboolean         unfolding;
++  gboolean         raised;            /* above a system prompt */
+ };
+ G_DEFINE_TYPE (PhoshHome, phosh_home, PHOSH_TYPE_DRAG_SURFACE);
+ 
+@@ -113,6 +115,11 @@
+     fullscreen = toplevel && phosh_toplevel_is_fullscreen (toplevel);
+     solid = self->state == PHOSH_HOME_STATE_FOLDED && drag_state != PHOSH_DRAG_SURFACE_STATE_DRAGGED &&
+       toplevel && !fullscreen && !phosh_toplevel_is_maximized (toplevel);
++
++    if (self->raised) {
++      fullscreen = FALSE;
++      solid = TRUE;
++    }
+   }
+ 
+   phosh_util_toggle_style_class (self->evbox_home_bar, "p-solid", solid);
+@@ -194,6 +201,12 @@
+     handle = PHOSH_HOME_BAR_HEIGHT;
+   }
+ 
++  /* The overview would be above the prompt. A fling doesn't care about the drag mode. */
++  if (self->raised) {
++    phosh_drag_surface_set_drag_mode (PHOSH_DRAG_SURFACE (self), PHOSH_DRAG_SURFACE_DRAG_MODE_NONE);
++    handle = 0;
++  }
++
+   g_debug ("Drag Handle: %d", handle);
+   phosh_drag_surface_set_drag_handle (PHOSH_DRAG_SURFACE (self), handle);
+   /* Trigger redraw and surface commit */
+@@ -250,7 +263,7 @@
+ 
+   g_return_if_fail (PHOSH_IS_HOME (self));
+ 
+-  if (phosh_util_gesture_is_touch (GTK_GESTURE_SINGLE (gesture)) == FALSE)
++  if (phosh_util_gesture_is_touch (GTK_GESTURE_SINGLE (gesture)) == FALSE && !self->raised)
+     phosh_home_set_state (self, !self->state);
+ }
+ 
+@@ -400,7 +413,7 @@
+   gtk_gesture_set_state ((self->click_gesture), GTK_EVENT_SEQUENCE_DENIED);
+ 
+   /* Android has its own keyboard and doesn't get any input from ours */
+-  if (self->state != PHOSH_HOME_STATE_UNFOLDED && !osk_current_state &&
++  if (self->state != PHOSH_HOME_STATE_UNFOLDED && !osk_current_state && !self->raised &&
+       phosh_overview_is_android_focused (self->overview))
+     osk_is_available = FALSE;
+ 
+@@ -412,6 +425,9 @@
+     return;
+   }
+ 
++  if (self->raised && osk_new_state)
++    phosh_system_modal_focus_entry ();
++
+   g_debug ("OSK toggled with pressed signal");
+   phosh_osk_manager_set_visible (osk, osk_new_state);
+ 
+@@ -633,6 +649,39 @@
+ 
+ 
+ static void
++set_raised (PhoshHome *self, gboolean raised)
++{
++  guint32 layer = raised ? ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY : ZWLR_LAYER_SHELL_V1_LAYER_TOP;
++
++  if (self->raised == raised)
++    return;
++
++  self->raised = raised;
++  phosh_layer_surface_set_layer (PHOSH_LAYER_SURFACE (self), layer);
++  phosh_layer_surface_wl_surface_commit (PHOSH_LAYER_SURFACE (self));
++  /* That's stacked below and has to be in the same layer */
++  phosh_layer_surface_set_layer (PHOSH_LAYER_SURFACE (self->background), layer);
++  phosh_layer_surface_wl_surface_commit (PHOSH_LAYER_SURFACE (self->background));
++
++  phosh_home_update_home_bar (self);
++  update_drag_handle (self, TRUE);
++}
++
++
++/* The on screen keyboard gets raised above a prompt that wants input. If the folded bar isn't, too,
++ * it ends up above the keyboard and can't be reached to toggle that. */
++static void
++update_raised (PhoshHome *self)
++{
++  PhoshShellStateFlags state = phosh_shell_get_state (phosh_shell_get_default ());
++
++  set_raised (self, state & PHOSH_STATE_INPUT_PROMPT && !(state & PHOSH_STATE_LOCKED) &&
++              self->state == PHOSH_HOME_STATE_FOLDED &&
++              phosh_drag_surface_get_drag_state (PHOSH_DRAG_SURFACE (self)) == PHOSH_DRAG_SURFACE_STATE_FOLDED);
++}
++
++
++static void
+ on_drag_state_changed (PhoshHome *self)
+ {
+   PhoshHomeState state = self->state;
+@@ -695,6 +744,7 @@
+ 
+   phosh_layer_surface_set_kbd_interactivity (PHOSH_LAYER_SURFACE (self), kbd_interactivity);
+   update_drag_handle (self, TRUE);
++  update_raised (self);
+ }
+ 
+ 
+@@ -782,6 +832,7 @@
+                     "swapped-object-signal::toplevel-added", phosh_home_update_home_bar, self,
+                     "swapped-object-signal::toplevel-changed", phosh_home_update_home_bar, self,
+                     NULL);
++  g_signal_connect_object (shell, "notify::shell-state", G_CALLBACK (update_raised), self, G_CONNECT_SWAPPED);
+ }
+ 
+ 
+@@ -956,8 +1007,11 @@
+   state_name = g_enum_to_string (PHOSH_TYPE_HOME_STATE, state);
+   g_debug ("Setting state to %s", state_name);
+ 
+-  if (state == PHOSH_HOME_STATE_UNFOLDED)
++  if (state == PHOSH_HOME_STATE_UNFOLDED) {
++    /* E.g. if the last window is gone, the overview belongs below the prompt */
++    set_raised (self, FALSE);
+     target_state = PHOSH_DRAG_SURFACE_STATE_UNFOLDED;
++  }
+ 
+   phosh_drag_surface_set_drag_state (PHOSH_DRAG_SURFACE (self), target_state);
+ }
+diff --git a/src/shell-priv.h b/src/shell-priv.h
+--- a/src/shell-priv.h
++++ b/src/shell-priv.h
+@@ -45,6 +45,7 @@
+  * @PHOSH_STATE_LOCKED: displays locked
+  * @PHOSH_STATE_SETTINGS: settings menu unfolded from top bar
+  * @PHOSH_STATE_OVERVIEW: overview unfolded from bottom bar
++ * @PHOSH_STATE_INPUT_PROMPT: a modal prompt that takes the keyboard input is shown
+  *
+  * These flags are used to keep track of the state
+  * the #PhoshShell is in.
+@@ -56,6 +57,7 @@
+   PHOSH_STATE_LOCKED              = 1 << 2,
+   PHOSH_STATE_SETTINGS            = 1 << 3,
+   PHOSH_STATE_OVERVIEW            = 1 << 4,
++  PHOSH_STATE_INPUT_PROMPT        = 1 << 5,
+ } PhoshShellStateFlags;
+ 
+ 
+diff --git a/src/system-modal.c b/src/system-modal.c
+--- a/src/system-modal.c
++++ b/src/system-modal.c
+@@ -42,15 +42,24 @@
+  * see phosh_system_modal_map/unmap
+  */
+ static int modal_count = 0;
++/* Those that take the keyboard input, so not e.g. the volume display. The topmost one is the first. */
++static GList *prompts;
+ 
+ 
+ static void
+ phosh_system_modal_map (GtkWidget *widget)
+ {
++  gboolean input;
++
+   g_return_if_fail (PHOSH_IS_SYSTEM_MODAL (widget));
+ 
++  g_object_get (widget, "kbd-interactivity", &input, NULL);
+   modal_count++;
+   phosh_shell_set_state (phosh_shell_get_default (), PHOSH_STATE_MODAL_SYSTEM_PROMPT, TRUE);
++  if (input) {
++    prompts = g_list_prepend (prompts, widget);
++    phosh_shell_set_state (phosh_shell_get_default (), PHOSH_STATE_INPUT_PROMPT, TRUE);
++  }
+ 
+   GTK_WIDGET_CLASS (phosh_system_modal_parent_class)->map (widget);
+ }
+@@ -62,6 +71,9 @@
+   g_return_if_fail (PHOSH_IS_SYSTEM_MODAL (widget));
+ 
+   modal_count--;
++  prompts = g_list_remove (prompts, widget);
++  if (!prompts)
++    phosh_shell_set_state (phosh_shell_get_default (), PHOSH_STATE_INPUT_PROMPT, FALSE);
+ 
+   if (modal_count == 0)
+     phosh_shell_set_state (phosh_shell_get_default (), PHOSH_STATE_MODAL_SYSTEM_PROMPT, FALSE);
+@@ -200,3 +212,37 @@
+ 
+   return g_object_new (PHOSH_TYPE_SYSTEM_MODAL, "monitor", monitor, NULL);
+ }
++
++
++static void
++find_entry (GtkWidget *widget, gpointer data)
++{
++  GtkWidget **entry = data;
++
++  if (*entry || !gtk_widget_is_visible (widget) || !gtk_widget_is_sensitive (widget))
++    return;
++
++  if (GTK_IS_ENTRY (widget))
++    *entry = widget;
++  else if (GTK_IS_CONTAINER (widget))
++    gtk_container_forall (GTK_CONTAINER (widget), find_entry, data);
++}
++
++/**
++ * phosh_system_modal_focus_entry:
++ *
++ * Makes sure that the topmost prompt's input goes to an entry, if it has any. Without that an on
++ * screen keyboard would be below the prompt and had nothing to type to.
++ */
++void
++phosh_system_modal_focus_entry (void)
++{
++  GtkWidget *entry = NULL;
++
++  if (!prompts || GTK_IS_ENTRY (gtk_window_get_focus (GTK_WINDOW (prompts->data))))
++    return;
++
++  find_entry (prompts->data, &entry);
++  if (entry)
++    gtk_entry_grab_focus_without_selecting (GTK_ENTRY (entry));
++}
+diff --git a/src/system-modal-dialog.c b/src/system-modal-dialog.c
+--- a/src/system-modal-dialog.c
++++ b/src/system-modal-dialog.c
+@@ -12,6 +12,7 @@
+ 
+ #include "animation.h"
+ #include "layersurface-priv.h"
++#include "osk-manager.h"
+ #include "shell-priv.h"
+ #include "system-modal-dialog.h"
+ #include "swipe-away-bin.h"
+@@ -19,6 +20,8 @@
+ 
+ #include <gmobile.h>
+ 
++#define DIALOG_MARGIN 24 /* As in the ui file */
++
+ /**
+  * PhoshSystemModalDialog:
+  *
+@@ -281,6 +284,22 @@
+ }
+ 
+ 
++/* In landscape the on screen keyboard covers more than the lower half, and with that the entry */
++static void
++update_position (PhoshSystemModalDialog *self)
++{
++  PhoshSystemModalDialogPrivate *priv = phosh_system_modal_dialog_get_instance_private (self);
++  PhoshOskManager *osk = phosh_shell_get_osk_manager (phosh_shell_get_default ());
++  int width = phosh_layer_surface_get_configured_width (PHOSH_LAYER_SURFACE (self));
++  int height = phosh_layer_surface_get_configured_height (PHOSH_LAYER_SURFACE (self));
++  gboolean top = width > height && phosh_osk_manager_get_visible (osk);
++
++  gtk_widget_set_valign (priv->box_dialog, top ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
++  gtk_widget_set_margin_top (priv->box_dialog, top ? 0 : DIALOG_MARGIN);
++  gtk_widget_set_margin_bottom (priv->box_dialog, top ? 0 : DIALOG_MARGIN);
++}
++
++
+ static void
+ phosh_system_modal_dialog_init (PhoshSystemModalDialog *self)
+ {
+@@ -296,6 +315,13 @@
+                                          (PhoshAnimationValueCallback) animation_value_cb,
+                                          (PhoshAnimationDoneCallback) animation_done_cb,
+                                          self);
++
++  g_signal_connect_object (phosh_shell_get_osk_manager (phosh_shell_get_default ()), "notify::visible",
++                           G_CALLBACK (update_position), self, G_CONNECT_SWAPPED);
++  g_object_connect (self,
++                    "swapped-object-signal::notify::configured-width", update_position, self,
++                    "swapped-object-signal::notify::configured-height", update_position, self,
++                    NULL);
+ }
+ 
+ /**
+@@ -356,6 +382,8 @@
+ 
+   priv = phosh_system_modal_dialog_get_instance_private (PHOSH_SYSTEM_MODAL_DIALOG (self));
+ 
++  /* Keep the focus in the entry when tapped, otherwise the keyboard folds and the button moves away */
++  gtk_widget_set_focus_on_click (button, FALSE);
+   gtk_box_pack_start (GTK_BOX (priv->box_buttons), GTK_WIDGET (button), TRUE, TRUE, 0);
+   if (position >= 0)
+     gtk_box_reorder_child (GTK_BOX (priv->box_buttons), GTK_WIDGET (button), position);
+diff --git a/src/system-modal.h b/src/system-modal.h
+--- a/src/system-modal.h
++++ b/src/system-modal.h
+@@ -24,3 +24,4 @@
+ 
+ 
+ GtkWidget *phosh_system_modal_new (PhoshMonitor *monitor);
++void phosh_system_modal_focus_entry (void);
+diff --git a/src/ui/system-prompt.ui b/src/ui/system-prompt.ui
+--- a/src/ui/system-prompt.ui
++++ b/src/ui/system-prompt.ui
+@@ -104,6 +104,7 @@
+               <object class="GtkCheckButton" id="checkbtn_choice">
+                 <property name="visible">1</property>
+                 <property name="can-focus">1</property>
++                <property name="focus-on-click">0</property>
+                 <property name="draw-indicator">1</property>
+               </object>
+             </child>

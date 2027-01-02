@@ -18,7 +18,7 @@ Apps in the app switcher stay upright when the phone is turned, and their pictur
 | Swipe over the cards that does not start straight | Nothing moves, or the app opens | The cards follow, from everywhere between the top bar and the search bar |
 | Touched card | Frame and grey strip around the card, often also afterwards | Frame around the picture on a tap, while the finger rests and while the card is swiped up |
 | Home bar held over an Android app | The on-screen keyboard opens unseen behind the app | It stays closed. For Linux apps it opens as before |
-| Password prompt of the keyring, field touched while the keyboard is folded | The keyboard stays folded | It opens |
+| Keyboard folded at a password prompt | Only "Cancel" can be left | The field or the home bar brings it back |
 | Quick turns | The screen sometimes stays in the wrong direction | It follows the phone |
 | Rotation lock in landscape | Sometimes lost after unlocking | It stays |
 
@@ -69,7 +69,8 @@ If all is well, stop it with `sudo systemctl stop phosh-undo.timer`. Otherwise t
 - A web page inside an app can have the size it had before the turn.
 - An app without a picture for the current direction shows only its icon until the keyboard closes.
 - The lowest part of fullscreen and Android apps is missing on the card: 94 px in portrait, 102 px in landscape.
-- At a password prompt, the wallpaper shows through behind the home bar, in a strip of 30 px above the keyboard.
+- A password prompt over the open app switcher has no home bar.
+- In landscape, the keyboard can cover the buttons of a long password prompt. Enter confirms, or the keyboard is folded.
 - When the keyboard closes, the app switcher stays small for a moment, and its upper part can be missing in one frame. FuriOS does the same.
 - Over fullscreen and Android apps, the home bar is a line with a soft shadow, without a background.
 - A touch that moves more than 8 points no longer opens a card (FuriOS: 16).
@@ -83,22 +84,21 @@ On the phone, the versions since 1.4 ran as part of [phosh-home-bar-landscape](.
 
 | Test | FLX1s | PC (emulated) |
 |---|---|---|
-| Swipes over the cards like those of a thumb: slow, slanted start, arc of 10 to 20 degrees (1.9) | 2027-01-01: more reliable | Portrait 59 of 59, landscape 32 of 32 follow, none opens an app. Swiped up: closed 4 of 4 |
+| Swipes over the cards like those of a thumb: slow, slanted start, arc of 10 to 20 degrees (1.9) | 2027-01-01: more reliable, no app opens by mistake | Portrait 59 of 59, landscape 32 of 32 follow, none opens an app. Swiped up: closed 4 of 4 |
 | Black band above the home bar at a swipe (1.9, fullscreen apps 1.10) | 2027-01-01: no band, also over an Android app. No grey strip at a touched card | 0 of 20, over fullscreen apps 0 of 40 (versions before: all) |
 | Bars while the app switcher opens or closes (1.8) | 2026-12-31: bars and app fade together | Frames with more than 5 % difference: home bar 0 to 2 (FuriOS: about 24), top bar 0 to 5 (about 35) |
 | Home bar held, Android apps, lock screen, both directions (1.8) | - | 27 of 27 as expected |
-| Cards while the keyboard is open (1.7) | 2026-12-31: filled | Frames with an empty part: portrait 0, except the one named under Limits (FuriOS: 22); landscape with large cards 0 |
-| Keyboard at a password prompt (1.6) | 2026-12-31: it opens. Search, lock and unlock | It opens after a PIN and stays open in 12 of 12 if a window opens behind it. In landscape, the field is in sight |
-| Touch on the password field, keyboard folded (1.6) | - | It opens in both directions (FuriOS in portrait: it stays folded) |
-| Card swiped to but not tapped, then a turn (1.5) | 2026-12-30: app switcher | Wrong: 0 of 31 |
+| Cards while the keyboard is open (1.7) | 2026-12-31: filled. 2027-01-01: no flash | Frames with an empty part: portrait 0, except the one named under Limits (FuriOS: 22); landscape with large cards 0 |
+| Keyboard at a password prompt (1.6) | 2027-01-01: it opens, also over the home screen. Search, lock and unlock | It opens after a PIN and stays open. In landscape, a short prompt is fully in sight (1.11) |
+| Keyboard gone at a prompt, four causes (1.11) | 2027-01-01: the home bar folds and unfolds it. Landscape: "Cancel" with one tap | Back by field and home bar: 4 of 4 each (FuriOS, portrait: 1 and 0). Buttons: one tap, 40 of 40 |
 | Cards in landscape (1.4) | 2026-12-29: filled, and corrected after the keyboard was open | App left during a turn: 0 of 12 half turned (before: 7 of 8), with a build before the final 1.4 |
 | Cost, five windows (1.4) | - | 4.0 pictures per turn (before: 2.5). Memory grows from 343 to 351 MB in 100 turns (before: 349 MB) |
 | Setting `glass-theme` of FuriOS | Works (reported 2027-01-01) | - |
 | `patch.sh` | - | `install`, update, `undo` |
 
-Most tests on the PC used the program of phosh-home-bar-landscape. The one in this folder passed the swipes from three places and the black band, in portrait.
+Most tests on the PC used the program of phosh-home-bar-landscape. The one in this folder passed the swipes from three places, the black band and the prompt, in portrait.
 
-**Not tested:** the program in this folder on a phone, the prompts for Wi-Fi and administrator rights, a hardware keyboard. On a phone also not: the cards at the moment the keyboard closes, the prompt in landscape, and a touch on the password field.
+**Not tested:** the program in this folder on a phone, the prompts for Wi-Fi and administrator rights, a hardware keyboard.
 
 ## Environment
 
@@ -111,7 +111,7 @@ Most tests on the PC used the program of phosh-home-bar-landscape. The one in th
 
 ## For maintainers
 
-`prebuilt/phosh` is built from this source plus 15 diffs, in this order:
+`prebuilt/phosh` is built from this source plus 16 diffs, in this order:
 
 1. [`overview-refresh.patch`](patches/overview-refresh.patch): `on_toplevel_changed()` in `src/overview.c` ignores changes while the overview is open, although the first picture was too early.
 2. [`rotation-lock.patch`](patches/rotation-lock.patch): `on_lockscreen_manager_locked()` in `src/rotation-manager.c` does not reset `prelock_transform`. An old value survives an unlock with automatic rotation.
@@ -128,5 +128,6 @@ Most tests on the PC used the program of phosh-home-bar-landscape. The one in th
 13. [`home-bar-background.patch`](patches/home-bar-background.patch) (1.9): the home bar in `src/home.c` has no background over maximized windows, because number 12 provides the color there.
 14. [`card-touch.patch`](patches/card-touch.patch) (1.9): `HdySwipeTracker` in libhandy decides by the first movement, even of 1 px, and gives up for good. `src/overview.c` holds these events back until the touch has moved 8 points. `src/activity.c` draws the frame around the picture.
 15. [`fullscreen-bar.patch`](patches/fullscreen-bar.patch) (1.10): it has none over fullscreen windows either, because phoc moves it before phosh has drawn it again.
+16. [`prompt-home-bar.patch`](patches/prompt-home-bar.patch) (1.11): phoc raises the keyboard above a prompt, `src/home.c` now the home bar too. `src/system-modal-dialog.c` moves the prompt up in landscape, and its buttons leave the focus in the field.
 
 Upstream phosh has the code of 1 to 3 too. These diffs also apply to 0.59.0 ([results](../phosh-rotation-fixes/README.md#tests)) and to upstream main (8aea911, 2026-12-24). With 0.59.0, number 4 needs a small change in `phosh_activity_set_thumbnail()`. The others were not tried there.

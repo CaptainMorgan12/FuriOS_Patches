@@ -35,7 +35,7 @@ diff --git a/src/background.c b/src/background.c
 diff --git a/src/home.c b/src/home.c
 --- a/src/home.c
 +++ b/src/home.c
-@@ -78,6 +78,8 @@
+@@ -79,6 +79,8 @@
    GStrv action_names;
    GSettings       *settings;
  
@@ -44,7 +44,7 @@ diff --git a/src/home.c b/src/home.c
    /* osk button */
    gboolean         osk_enabled;
  
-@@ -191,7 +193,7 @@
+@@ -198,7 +200,7 @@
                                                0, 0, NULL, &handle);
    if (!success) {
      g_warning ("Failed to get handle position");
@@ -52,8 +52,8 @@ diff --git a/src/home.c b/src/home.c
 +    handle = self->bar_height;
    }
  
-   g_debug ("Drag Handle: %d", handle);
-@@ -203,9 +205,44 @@
+   /* The overview would be above the prompt. A fling doesn't care about the drag mode. */
+@@ -216,9 +218,44 @@
  
  
  static int
@@ -100,7 +100,7 @@ diff --git a/src/home.c b/src/home.c
  }
  
  
-@@ -214,12 +251,13 @@
+@@ -227,12 +264,13 @@
  {
    guint margin;
  
@@ -116,7 +116,7 @@ diff --git a/src/home.c b/src/home.c
    g_debug ("home: %dx%d, margin: %d", event->width, event->height, margin);
  
    /* If the size changes we need to update the folded margin */
-@@ -601,7 +639,7 @@
+@@ -617,7 +655,7 @@
    double progress, alpha;
  
    gtk_window_get_size (GTK_WINDOW (self), &width, &height);
@@ -125,7 +125,7 @@ diff --git a/src/home.c b/src/home.c
    /* Avoid negative values when resizing the surface */
    progress = MAX (0, progress);
  
-@@ -688,6 +726,7 @@
+@@ -737,6 +775,7 @@
  
    if (self->state != state) {
      self->state = state;
@@ -133,7 +133,7 @@ diff --git a/src/home.c b/src/home.c
      g_object_notify_by_pspec (G_OBJECT (self), props[PROP_HOME_STATE]);
    }
  
-@@ -879,6 +918,7 @@
+@@ -930,6 +969,7 @@
    gtk_widget_init_template (GTK_WIDGET (self));
  
    self->use_background = TRUE;

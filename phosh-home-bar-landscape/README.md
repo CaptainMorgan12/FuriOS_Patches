@@ -22,7 +22,7 @@
 
 Portrait is unchanged. The patch is a workaround: other controls at the long edges stay affected.
 
-It contains [phosh-switcher-cards](../phosh-switcher-cards/) 1.10 and takes its place, because both replace `/usr/libexec/phosh`. Each one installs over the other, no undo needed.
+It contains [phosh-switcher-cards](../phosh-switcher-cards/) 1.11 and takes its place, because both replace `/usr/libexec/phosh`. Each one installs over the other, no undo needed.
 
 ## Install
 
@@ -76,7 +76,7 @@ The app switcher has the same code as [phosh-switcher-cards](../phosh-switcher-c
 
 ## For maintainers
 
-`prebuilt/phosh` is built from this source plus 16 diffs. The first 15 are those of [phosh-switcher-cards](../phosh-switcher-cards/README.md#for-maintainers), in the same order. The last one is [`home-bar-landscape.patch`](patches/home-bar-landscape.patch):
+`prebuilt/phosh` is built from this source plus 17 diffs. The first 16 are those of [phosh-switcher-cards](../phosh-switcher-cards/README.md#for-maintainers), in the same order. The last one is [`home-bar-landscape.patch`](patches/home-bar-landscape.patch):
 
 - `src/home.c`: the height of the bar follows the shape of the surface in `on_configure_event()`. Margin, exclusive zone and progress use it instead of `PHOSH_HOME_BAR_HEIGHT`. The offset is a constant in `src/home.h`.
 - `src/shell.c`: usable area in landscape.
